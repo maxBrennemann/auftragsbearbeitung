@@ -144,6 +144,7 @@ try {
 						<button class="btn-primary" data-link="<?= Link::getPageLink('rechnung') ?>?target=create&id=<?= $orderId ?>" data-binding="true" data-fun="showInvoicePreview" id="showInvoicePreview"><?= Icon::get("file-text") ?>Rechnungsvorschau</button>
 						<button class="btn-secondary" data-binding="true" data-fun="setOrderFinished"><?= Icon::get("check") ?>Als fertig markieren</button>
 					<?php endif; ?>
+					<button class="btn-secondary" data-binding="true" data-fun="showOrderConfirmation" title="Auftragsbestätigung ansehen oder senden"><?= Icon::get("file-check") ?>Auftragsbestätigung</button>
 					<a class="btn-secondary" href="/api/v1/order/<?= $orderId ?>/delivery-note/pdf" target="_blank" title="Lieferschein als PDF öffnen"><?= Icon::get("truck") ?>Lieferschein</a>
 				</div>
 			</section>

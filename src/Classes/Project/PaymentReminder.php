@@ -79,6 +79,8 @@ class PaymentReminder
             "sentDate" => date("Y-m-d"),
         ]);
 
+        OrderHistory::add($orderId, $invoiceId, OrderHistory::TYPE_ORDER, OrderHistory::STATE_SENT, $pdf->getTitle() . " per E-Mail versendet");
+
         JSONResponseHandler::sendResponse([
             "status" => "success",
             "level" => $level,

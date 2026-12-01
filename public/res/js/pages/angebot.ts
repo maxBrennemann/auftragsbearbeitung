@@ -1,7 +1,7 @@
 import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings"
 import { notification } from "js-classes/notifications";
-import { Check } from "lucide";
+import { Check, Trash2 } from "lucide";
 
 import { DragSortManager } from "../classes/DragSortManager";
 import { bindToggles, createPopup, closePopupFor } from "../classes/helpers";
@@ -14,7 +14,6 @@ const functionNames: FunctionMap = {};
 const removedAltNames: number[] = [];
 let currentOfferId = 0;
 let currentCustomerId = 0;
-let currentPositions: unknown = {};
 
 const init = () => {
     addBindings(functionNames);
@@ -96,15 +95,134 @@ functionNames.click_sendOffer = () => {
     });
 }
 
-functionNames.click_acceptOffer = () => {
-    if (!confirm("Angebot annehmen und daraus einen Auftrag anlegen?")) {
-        return;
-    }
-
+const openNewOrder = (groupId: number = 0) => {
     const url = new URL(window.location.origin + "/neuer-auftrag");
     url.searchParams.set("id", String(currentCustomerId));
     url.searchParams.set("fromOffer", String(currentOfferId));
+    if (groupId > 0) {
+        url.searchParams.set("offerGroup", String(groupId));
+    }
     window.location.href = url.href;
+}
+
+/* an offer with variants is accepted for one variant: only its items and the shared items go into the order */
+functionNames.click_acceptOffer = () => {
+    const groups = getGroups();
+    if (groups.length === 0) {
+        if (confirm("Angebot annehmen und daraus einen Auftrag anlegen?")) {
+            openNewOrder();
+        }
+        return;
+    }
+
+    const div = document.createElement("div");
+    const title = document.createElement("h3");
+    title.className = "font-semibold";
+    title.textContent = "Welche Variante wurde angenommen?";
+    const hint = document.createElement("p");
+    hint.className = "field-hint";
+    hint.textContent = "In den Auftrag werden die Posten dieser Variante und die gemeinsamen Posten übernommen.";
+    const select = document.createElement("select");
+    select.className = "input-primary w-full mt-2";
+    select.setAttribute("aria-label", "Angenommene Variante");
+    groups.forEach(group => select.add(new Option(group.title, String(group.id))));
+    div.append(title, hint, select);
+
+    const btnContainer = createPopup(div);
+    const acceptBtn = document.createElement("button");
+    acceptBtn.className = "btn-primary";
+    acceptBtn.textContent = "Annehmen und Auftrag anlegen";
+    acceptBtn.addEventListener("click", () => {
+        closePopupFor(btnContainer);
+        openNewOrder(Number(select.value));
+    });
+    btnContainer.appendChild(acceptBtn);
+}
+
+const getGroups = (): { id: number, title: string }[] => {
+    const inputs = document.querySelectorAll<HTMLInputElement>(".offerGroupList input[data-id]");
+    return Array.from(inputs).map(input => ({
+        id: Number(input.dataset.id),
+        title: input.value,
+    }));
+}
+
+functionNames.click_addGroup = () => {
+    const input = document.getElementById("newOfferGroup") as HTMLInputElement;
+    const title = input.value.trim();
+    if (title === "") {
+        notification("Bitte einen Namen für die Variante angeben.", "failure");
+        return;
+    }
+
+    ajax.post(`/api/v1/order/offer/${currentOfferId}/groups`, {
+        "title": title,
+    }).then((r: any) => {
+        if (!r.success || r.data?.status !== "success") {
+            notification("", "failure", r.error ?? "Die Variante konnte nicht angelegt werden");
+            return;
+        }
+
+        const row = document.createElement("div");
+        row.className = "flex gap-2";
+        row.dataset.id = r.data.id;
+
+        const nameInput = document.createElement("input");
+        nameInput.className = "input-primary flex-1";
+        nameInput.value = r.data.title;
+        nameInput.setAttribute("aria-label", "Name der Variante");
+        nameInput.dataset.id = r.data.id;
+        nameInput.dataset.write = "true";
+        nameInput.dataset.fun = "renameGroup";
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "btn-ghost btn-icon text-danger";
+        deleteBtn.title = "Variante löschen";
+        deleteBtn.setAttribute("aria-label", "Variante löschen");
+        deleteBtn.dataset.id = r.data.id;
+        deleteBtn.dataset.binding = "true";
+        deleteBtn.dataset.fun = "deleteGroup";
+        deleteBtn.innerHTML = iconHtml(Trash2);
+
+        row.append(nameInput, deleteBtn);
+        document.querySelector(".offerGroupList")?.appendChild(row);
+        input.value = "";
+        addBindings(functionNames);
+        notification("", "success");
+        getPDF();
+    });
+}
+
+functionNames.write_renameGroup = (e: Event) => {
+    const input = e.currentTarget as HTMLInputElement;
+    ajax.put(`/api/v1/order/offer/${currentOfferId}/groups/${input.dataset.id}`, {
+        "title": input.value,
+    }).then((r: any) => {
+        if (!r.success || r.data?.status !== "success") {
+            notification("", "failure", r.error ?? "Die Variante konnte nicht umbenannt werden");
+            return;
+        }
+        notification("", "success");
+        getPDF();
+    });
+}
+
+functionNames.click_deleteGroup = (e: Event) => {
+    const target = e.currentTarget as HTMLElement;
+    if (!confirm("Variante löschen? Ihre Posten bleiben erhalten und gelten danach für alle Varianten.")) {
+        return;
+    }
+
+    ajax.delete(`/api/v1/order/offer/${currentOfferId}/groups/${target.dataset.id}`).then((r: any) => {
+        if (!r.success || r.data?.status !== "success") {
+            notification("", "failure", r.error ?? "Die Variante konnte nicht gelöscht werden");
+            return;
+        }
+        target.closest(".offerGroupList > div")?.remove();
+        notification("", "success");
+        getPDF();
+    });
 }
 
 functionNames.click_rejectOffer = () => {
@@ -296,7 +414,7 @@ functionNames.click_changeItemsOrder = async () => {
     saveBtn.innerHTML = "Übernehmen";
 
     saveBtn.addEventListener("click", () => {
-        saveOrder();
+        saveOrder(div);
         closePopupFor(btnContainer);
     });
     btnContainer.appendChild(saveBtn);
@@ -306,27 +424,61 @@ functionNames.click_changeItemsOrder = async () => {
 }
 
 const manageItemsOrder = (div: HTMLDivElement) => {
-    const group = div.querySelector(".invoiceItemsGroup") as HTMLElement;
+    const group = div.querySelector(".offerItemsGroup") as HTMLElement;
     new DragSortManager(group, {
-        itemSelector: "div",
+        itemSelector: ":scope > div",
+        handleSelector: ".drag-handle",
         dataFields: ["type"],
-        onOrderChange: (positions) => {
-            currentPositions = positions;
-            let count = 1;
-            const elements = div.querySelectorAll<HTMLInputElement>(".invoiceItemsGroup div input");
-            elements.forEach(el => {
-                el.value = count.toString();
-                count++;
-            });
-        }
+    });
+
+    /* an item assigned to a variant moves below that variant, so the dialog shows the order of the PDF */
+    group.querySelectorAll<HTMLSelectElement>(".offerItemGroupSelect").forEach(select => {
+        select.addEventListener("change", () => {
+            const row = select.closest<HTMLElement>("[data-type]")!;
+            const groupId = select.value;
+            row.dataset.group = groupId;
+            row.classList.toggle("ml-6", groupId !== "0");
+
+            if (groupId === "0") {
+                return;
+            }
+
+            const header = group.querySelector<HTMLElement>(`:scope > div[data-type="group"][data-id="${groupId}"]`);
+            if (header === null) {
+                return;
+            }
+
+            let anchor: HTMLElement = header;
+            while (anchor.nextElementSibling instanceof HTMLElement
+                && anchor.nextElementSibling.dataset.type === "item"
+                && anchor.nextElementSibling.dataset.group === groupId) {
+                anchor = anchor.nextElementSibling;
+            }
+            if (anchor !== row) {
+                anchor.after(row);
+            }
+        });
     });
 }
 
-const saveOrder = () => {
+const saveOrder = (div: HTMLDivElement) => {
+    const rows = div.querySelectorAll<HTMLElement>(".offerItemsGroup > div");
+    const positions = Array.from(rows).map(row => ({
+        id: Number(row.dataset.id),
+        type: row.dataset.type,
+        group: Number(row.querySelector<HTMLSelectElement>(".offerItemGroupSelect")?.value ?? row.dataset.group ?? 0),
+    }));
+
     ajax.put(`/api/v1/order/offer/${currentOfferId}/positions`, {
-        "positions": JSON.stringify(currentPositions),
+        "positions": JSON.stringify(positions),
         "customerId": currentCustomerId,
-    }).then(() => {
+    }).then((r: any) => {
+        if (!r.success) {
+            notification("", "failure", r.error ?? "Die Reihenfolge konnte nicht gespeichert werden");
+            return;
+        }
+        notification("", "success");
+        getItemsTable("auftragsPostenTable", currentOfferId, "offer");
         getPDF();
     });
 }

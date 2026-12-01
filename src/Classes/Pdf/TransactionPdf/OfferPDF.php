@@ -54,42 +54,70 @@ class OfferPDF extends TransactionPDF
         $this->setFontStretching();
 
         $this->addTableHeader();
-        $summe = $this->addOfferItems();
+        $sums = $this->addOfferItems();
 
-        /* 55: bezieht sich auf die Zwischensumme und Angebotssumme, damit diese immer auf einer Seite stehen */
-        if ($this->GetY() + 55 >= $this->pageHeight - $this->getEstimatedFooterHeight()) {
+        $vatRaw = Settings::get('invoice.vatRate');
+        $rate = is_numeric($vatRaw) ? (float) $vatRaw / 100.0 : 0.19;
+
+        if (empty($sums["groups"])) {
+            $this->ensureSpace(55);
+            $this->ln();
+            $this->addTotals($sums["shared"], $rate, "Angebotssumme:");
+            return;
+        }
+
+        /* with variants every variant gets its own total (shared items included), shown side by side to compare */
+        $rows = count($sums["groups"]);
+        $this->ensureSpace(24 + 8 * $rows);
+        $this->ln(6);
+        $this->SetFont("helvetica", "B", 11);
+        $this->Cell(70, 8, "Summen der Varianten", 'B');
+        $this->Cell(30, 8, "Netto", 'B', 0, 'R');
+        $this->Cell(30, 8, ($rate === 0.0) ? 'MwSt. 0%' : sprintf('%.0f%% MwSt.', $rate * 100), 'B', 0, 'R');
+        $this->Cell(35, 8, "Angebotssumme", 'B', 0, 'R');
+        $this->ln();
+
+        foreach ($sums["groups"] as $group) {
+            $net = $sums["shared"] + $group["sum"];
+            $this->SetFont("helvetica", "", 11);
+            $this->Cell(70, 8, $this->fitText($group["title"], 70), 'B');
+            $this->Cell(30, 8, $this->formatPrice($net), 'B', 0, 'R');
+            $this->Cell(30, 8, $this->formatPrice($net * $rate), 'B', 0, 'R');
+            $this->SetFont("helvetica", "B", 11);
+            $this->Cell(35, 8, $this->formatPrice($net * (1 + $rate)), 'B', 0, 'R');
+            $this->ln();
+        }
+
+        if ($sums["shared"] > 0) {
+            $this->SetFont("helvetica", "", 9);
+            $this->Cell(165, 6, "Die Summen enthalten jeweils die gemeinsamen Posten (" . $this->formatPrice($sums["shared"]) . " netto).");
+            $this->ln();
+        }
+        $this->SetFont("helvetica", "", 12);
+    }
+
+    /* cuts a single-line text so it fits into the given cell width */
+    private function fitText(string $text, float $width): string
+    {
+        if ($this->GetStringWidth($text) <= $width - 2) {
+            return $text;
+        }
+
+        while (mb_strlen($text) > 1 && $this->GetStringWidth($text . "…") > $width - 2) {
+            $text = mb_substr($text, 0, -1);
+        }
+
+        return $text . "…";
+    }
+
+    /* starts a new page (with the table header) when the next block would run into the footer */
+    private function ensureSpace(float $height): void
+    {
+        if ($this->GetY() + $height >= $this->pageHeight - $this->getEstimatedFooterHeight()) {
             $this->AddPage();
             $this->addTableHeader($this->topMargin);
             $this->ln(10);
         }
-
-        $zwischensumme = number_format($summe, 2, ',', '') . ' €';
-        $vatRaw = Settings::get('invoice.vatRate');
-        $rate = is_numeric($vatRaw) ? (float) $vatRaw / 100.0 : 0.19;
-        $mwst = number_format($summe * $rate, 2, ',', '') . ' €';
-        $gesamtsumme = number_format($summe * (1 + $rate), 2, ',', '') . ' €';
-
-        $this->ln();
-        $this->Cell(85, 10, "");
-        $this->SetFont("helvetica", "B", 12);
-        $this->Cell(60, 10, 'Zwischensumme:', 'T');
-        $this->SetFont("helvetica", "", 12);
-        $this->Cell(20, 10, $zwischensumme, 'T', 0, 'R');
-
-        $this->ln();
-        $this->Cell(85, 10, "");
-        $this->SetFont("helvetica", "B", 12);
-        $label = ($rate === 0.0) ? 'MwSt. 0%:' : sprintf('%.0f%% MwSt.:', $rate * 100);
-        $this->Cell(60, 10, $label, 'B');
-        $this->SetFont("helvetica", "", 12);
-        $this->Cell(20, 10, $mwst, 'B', 0, 'R');
-
-        $this->ln();
-        $this->Cell(85, 10, "");
-        $this->SetFont("helvetica", "B", 12);
-        $this->Cell(60, 10, 'Angebotssumme:', 'B');
-        $this->SetFont("helvetica", "", 12);
-        $this->Cell(20, 10, $gesamtsumme, 'B', 0, 'R');
     }
 
     private function addTableHeader(int $y = 69): void
@@ -133,14 +161,21 @@ class OfferPDF extends TransactionPDF
         return Config::get("paths.generatedDir") . $this->fileName . ".pdf";
     }
 
-    private function addOfferItems(): float
+    /**
+     * Rendert Posten, Texte und Varianten in Dokumentreihenfolge.
+     *
+     * @return array{shared: float, groups: array<int, array{title: string, sum: float}>}
+     *   shared: Summe der gemeinsamen Posten (ohne Variante), groups: Summe je Variante
+     */
+    private function addOfferItems(): array
     {
         $lineheight = 10;
         $positions = Posten::getOfferItems($this->offerId);
-        $offset = 124;
-        $this->setXY(20, $offset);
+        $this->setXY(20, 124);
         $count = 1;
-        $sum = 0.0;
+        $shared = 0.0;
+        $groups = [];
+        $currentGroup = 0;
 
         $offerLayout = new OfferLayout($this->offer);
         $mergedItems = $offerLayout->getOrderedOfferContent();
@@ -148,14 +183,45 @@ class OfferPDF extends TransactionPDF
         foreach ($mergedItems as $entry) {
             $type = $entry["type"];
             $id = $entry["id"];
-            $content = $entry["content"];
+            $content = (string) $entry["content"];
             $addToOffset = 0;
+
+            /* a variant ends with the first entry that is not one of its items */
+            $entryGroup = $type === "item" ? (int) $entry["group"] : 0;
+            if ($currentGroup > 0 && $entryGroup !== $currentGroup) {
+                $this->addGroupSubtotal($groups[$currentGroup]["sum"]);
+                $currentGroup = 0;
+            }
+
+            if ($type == "group") {
+                $groups[$id] = [
+                    "title" => $content,
+                    "sum" => 0.0,
+                ];
+                $currentGroup = (int) $id;
+
+                $this->ensureSpace(30);
+                $this->ln(4);
+                $this->SetFont("helvetica", "B", 12);
+                $this->Cell(165, 8, $this->fitText($content, 165), 'B');
+                $this->SetFont("helvetica", "", 12);
+                $this->ln(10);
+                continue;
+            }
 
             if ($type == "item") {
                 $p = array_find($positions, fn($p) => $p->getPostennummer() == $id);
-                $sum += $p->bekommePreis();
+                if ($p === null) {
+                    continue;
+                }
+
+                if ($entryGroup > 0 && isset($groups[$entryGroup])) {
+                    $groups[$entryGroup]["sum"] += $p->bekommePreis();
+                } else {
+                    $shared += $p->bekommePreis();
+                }
+
                 $addToOffset = $this->renderItemRow($p, $count);
-                $offset += $addToOffset;
                 $count++;
             } else if ($type == "text") {
                 $this->Cell(55, $lineheight, "");
@@ -170,7 +236,6 @@ class OfferPDF extends TransactionPDF
                     $this->Cell(70, $lineheight, $content);
                 }
                 $this->Cell(40, $lineheight, "");
-                $offset += $addToOffset;
                 $this->ln($addToOffset);
             }
 
@@ -182,7 +247,25 @@ class OfferPDF extends TransactionPDF
             }
         }
 
-        return $sum;
+        if ($currentGroup > 0) {
+            $this->addGroupSubtotal($groups[$currentGroup]["sum"]);
+        }
+
+        return [
+            "shared" => $shared,
+            "groups" => $groups,
+        ];
+    }
+
+    private function addGroupSubtotal(float $sum): void
+    {
+        $this->ensureSpace(10);
+        $this->Cell(85, 8, "");
+        $this->SetFont("helvetica", "I", 10);
+        $this->Cell(60, 8, "Summe der Variante (netto):", 'T');
+        $this->Cell(20, 8, $this->formatPrice($sum), 'T', 0, 'R');
+        $this->SetFont("helvetica", "", 12);
+        $this->ln();
     }
 
     public function getTitle(): string

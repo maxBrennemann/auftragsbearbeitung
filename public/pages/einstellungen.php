@@ -81,6 +81,9 @@ $sections = [
 				<?= $settingField("invoice.vatRate", "Umsatzsteuersatz [%]", "text", TemplateController::getTemplate("infoButton", ["infoKey" => "vat_info"])) ?>
 				<?= $settingField("invoice.dueDate", "Zahlungsziel [Tage]", "number") ?>
 				<?= $settingField("invoice.defaultWage", "Stundenlohn [€]") ?>
+				<?= $settingField("invoice.reminderDays", "Zahlungsfrist in Mahnungen [Tage]", "number") ?>
+				<?= $settingField("invoice.reminderFee", "Mahngebühr ab 1. Mahnung [€]") ?>
+				<?= $settingField("offer.validityDays", "Gültigkeit von Angeboten [Tage]", "number") ?>
 				<div class="col-span-full"><?= $settingField("company.invoiceCopyTo", "Rechnungskopie senden an") ?></div>
 			</div>
 

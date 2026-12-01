@@ -597,7 +597,7 @@ class Auftrag
 
         $fromOfferId = (int) Tools::get("fromOffer");
         if ($fromOfferId > 0) {
-            Angebot::attachToOrder($fromOfferId, $orderId);
+            Angebot::attachToOrder($fromOfferId, $orderId, (int) Tools::get("offerGroup"));
         }
 
         JSONResponseHandler::sendResponse($data);

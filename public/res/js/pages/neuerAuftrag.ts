@@ -46,6 +46,7 @@ fnNames.click_sendData = () => {
         "acceptedVia": angenommenPer.value,
         "contactperson": ansprechpartner.value,
         "fromOffer": getVariable("fromOffer") ?? "",
+        "offerGroup": getVariable("offerGroup") ?? "",
     }).then(response => {
         if (!response.data.success) {
             return;

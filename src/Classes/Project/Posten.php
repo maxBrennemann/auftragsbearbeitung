@@ -424,7 +424,43 @@ abstract class Posten
 
     public static function updateOfferPositions(): void
     {
-        self::updatePositions("offer_id", (int) Tools::get("id"));
+        $offerId = (int) Tools::get("id");
+        self::updatePositions("offer_id", $offerId, false);
+
+        /* offers have one document order (texts, variants, shared items), the dragged order is merged into it */
+        OfferLayout::forOfferId($offerId)?->syncFromItemPositions();
+
+        JSONResponseHandler::sendResponse([
+            "status" => "success",
+        ]);
+    }
+
+    /**
+     * Sets posten.position of the given posten to their index in $ids (1-based). Posten of the parent
+     * that are not listed are appended afterwards in their current order.
+     *
+     * @param array<int, int> $ids
+     */
+    public static function storePositions(string $parentColumn, int $parentId, array $ids): void
+    {
+        if (!in_array($parentColumn, ["offer_id", "Auftragsnummer"], true)) {
+            throw new \InvalidArgumentException("Unknown parent column");
+        }
+
+        $rows = DBAccess::selectQuery("SELECT Postennummer FROM posten WHERE $parentColumn = :parentId ORDER BY position, Postennummer", [
+            "parentId" => $parentId,
+        ]);
+        $current = array_map(fn($row) => (int) $row["Postennummer"], $rows);
+
+        $ids = array_values(array_intersect(array_unique($ids), $current));
+        $newOrder = array_merge($ids, array_values(array_diff($current, $ids)));
+
+        foreach ($newOrder as $index => $id) {
+            DBAccess::updateQuery("UPDATE posten SET position = :position WHERE Postennummer = :id", [
+                "position" => $index + 1,
+                "id" => $id,
+            ]);
+        }
     }
 
     /**
@@ -432,7 +468,7 @@ abstract class Posten
      * only a part of the posten (filter "Rechnungsposten ausblenden"), so the listed posten are
      * rearranged among the position slots they already occupy and all others keep their place.
      */
-    private static function updatePositions(string $parentColumn, int $parentId): void
+    private static function updatePositions(string $parentColumn, int $parentId, bool $respond = true): void
     {
         $ids = json_decode((string) Tools::get("positions"), true);
         if (!is_array($ids) || $parentId <= 0) {
@@ -463,9 +499,11 @@ abstract class Posten
             ]);
         }
 
-        JSONResponseHandler::sendResponse([
-            "status" => "success",
-        ]);
+        if ($respond) {
+            JSONResponseHandler::sendResponse([
+                "status" => "success",
+            ]);
+        }
     }
 
     public static function addPosition(int $orderId): void
@@ -511,11 +549,20 @@ abstract class Posten
      * to an order. The offer keeps its own rows, so an accepted offer can still be displayed and
      * reprinted exactly as it was offered, independent of later changes to the order.
      */
-    public static function copyOfferItemsToOrder(int $offerId, int $orderId): void
+    /**
+     * @param int|null $groupId null: alle Posten; sonst nur gemeinsame Posten und die der Variante
+     *   (0 = nur gemeinsame Posten)
+     */
+    public static function copyOfferItemsToOrder(int $offerId, int $orderId, ?int $groupId = null): void
     {
-        $items = DBAccess::selectQuery("SELECT Postennummer FROM posten WHERE offer_id = :offerId ORDER BY position;", [
-            "offerId" => $offerId,
-        ]);
+        $params = ["offerId" => $offerId];
+        $groupCondition = "";
+        if ($groupId !== null) {
+            $groupCondition = "AND (offer_group_id IS NULL OR offer_group_id = :groupId)";
+            $params["groupId"] = $groupId;
+        }
+
+        $items = DBAccess::selectQuery("SELECT Postennummer FROM posten WHERE offer_id = :offerId $groupCondition ORDER BY position;", $params);
 
         foreach ($items as $item) {
             $sourceId = (int) $item["Postennummer"];
@@ -562,6 +609,11 @@ abstract class Posten
                     "sourceId" => $sourceId,
                 ]);
             }
+        }
+
+        /* items of other variants leave gaps, the order numbers its items 1..n */
+        if ($groupId !== null) {
+            self::storePositions("Auftragsnummer", $orderId, []);
         }
     }
 

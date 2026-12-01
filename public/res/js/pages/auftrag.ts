@@ -5,7 +5,7 @@ import { notification } from "js-classes/notifications";
 import { getItemsTable, initInvoiceItems } from "../classes/invoiceItems";
 import { initFileUploader } from "../classes/upload";
 import { initImagePreviewListener } from "../classes/imagePreview";
-import { loader } from "../classes/helpers";
+import { closePopupFor, createPopup, loader } from "../classes/helpers";
 
 import { initColors } from "../auftrag/colorManager";
 import { initNotes } from "../auftrag/noteStepManager";
@@ -324,6 +324,62 @@ fnNames.click_showInvoicePreview = () => {
     const el = document.querySelector("#showInvoicePreview") as HTMLElement;
     const link = el.dataset.link ?? location.href;
     location.href = link;
+}
+
+/* Auftragsbestätigung: standardmäßig mit Preisen, wahlweise nur mit Leistungsliste */
+fnNames.click_showOrderConfirmation = () => {
+    const orderId = getOrderId();
+    const div = document.createElement("div");
+
+    const title = document.createElement("h3");
+    title.className = "font-semibold";
+    title.textContent = "Auftragsbestätigung";
+
+    const hint = document.createElement("p");
+    hint.className = "field-hint";
+    hint.textContent = "Bestätigt dem Kunden Umfang, Termin und Preis des Auftrags. Bezug ist die Auftragsnummer.";
+
+    const label = document.createElement("label");
+    label.className = "inline-flex items-center gap-1.5 mt-3 text-sm";
+    const pricesCheckbox = document.createElement("input");
+    pricesCheckbox.type = "checkbox";
+    pricesCheckbox.checked = true;
+    label.append(pricesCheckbox, "Preise anzeigen");
+
+    div.append(title, hint, label);
+    const btnContainer = createPopup(div);
+    const prices = () => pricesCheckbox.checked ? "1" : "0";
+
+    const previewBtn = document.createElement("button");
+    previewBtn.className = "btn-secondary ml-2";
+    previewBtn.textContent = "Vorschau";
+    previewBtn.addEventListener("click", () => {
+        window.open(`/api/v1/order/${orderId}/confirmation/pdf?prices=${prices()}`, "_blank");
+    });
+
+    const sendBtn = document.createElement("button");
+    sendBtn.className = "btn-primary ml-2";
+    sendBtn.textContent = "Per E-Mail senden";
+    sendBtn.addEventListener("click", () => {
+        if (!confirm("Auftragsbestätigung per E-Mail an den Kunden senden?")) {
+            return;
+        }
+
+        sendBtn.disabled = true;
+        ajax.post(`/api/v1/order/${orderId}/confirmation/send`, {
+            "prices": prices(),
+        }).then((r: any) => {
+            sendBtn.disabled = false;
+            if (!r.success || r.data?.status !== "success") {
+                notification("", "failure", r.error ?? "Die Auftragsbestätigung konnte nicht versendet werden");
+                return;
+            }
+            notification("", "success");
+            closePopupFor(btnContainer);
+        });
+    });
+
+    btnContainer.append(previewBtn, sendBtn);
 }
 
 loader(initCode);

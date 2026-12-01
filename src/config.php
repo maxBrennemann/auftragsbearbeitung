@@ -64,6 +64,11 @@ return [
             'type' => 'number',
             'default' => 0,
         ],
+        'invoice.reminderDays' => [
+            'scope' => 'global',
+            'type' => 'number',
+            'default' => 14,
+        ],
         'statistics.legacyDataCutoff' => [
             'scope' => 'global',
             'type' => 'string',

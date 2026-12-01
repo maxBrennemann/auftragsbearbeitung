@@ -171,6 +171,38 @@ class TransactionPDF extends PDFGenerator
         return $addToOffset;
     }
 
+    /**
+     * Zwischensumme, MwSt. und Gesamtsumme rechtsbündig unter der Postentabelle.
+     */
+    protected function addTotals(float $net, float $rate, string $totalLabel): void
+    {
+        $this->Cell(85, 10, "");
+        $this->SetFont("helvetica", "B", 12);
+        $this->Cell(60, 10, 'Zwischensumme:', 'T');
+        $this->SetFont("helvetica", "", 12);
+        $this->Cell(20, 10, $this->formatPrice($net), 'T', 0, 'R');
+
+        $this->ln();
+        $this->Cell(85, 10, "");
+        $this->SetFont("helvetica", "B", 12);
+        $label = ($rate === 0.0) ? 'MwSt. 0%:' : sprintf('%.0f%% MwSt.:', $rate * 100);
+        $this->Cell(60, 10, $label, 'B');
+        $this->SetFont("helvetica", "", 12);
+        $this->Cell(20, 10, $this->formatPrice($net * $rate), 'B', 0, 'R');
+
+        $this->ln();
+        $this->Cell(85, 10, "");
+        $this->SetFont("helvetica", "B", 12);
+        $this->Cell(60, 10, $totalLabel, 'B');
+        $this->SetFont("helvetica", "", 12);
+        $this->Cell(20, 10, $this->formatPrice($net * (1 + $rate)), 'B', 0, 'R');
+    }
+
+    protected function formatPrice(float $value): string
+    {
+        return number_format($value, 2, ',', '') . ' €';
+    }
+
     protected function getEstimatedFooterHeight(): int
     {
         $texts = PDFTexts::get($this->type);

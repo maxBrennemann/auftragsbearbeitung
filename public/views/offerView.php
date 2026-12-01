@@ -4,6 +4,7 @@ use Src\Classes\Link;
 use Src\Classes\Project\Address;
 use Src\Classes\Project\Icon;
 use Src\Classes\Project\Kunde;
+use Src\Classes\Project\OfferGroup;
 
 $kundenlink = Link::getPageLink("kunde") . "?id=" . $customerId;
 $customer = new Kunde($customerId);
@@ -25,6 +26,7 @@ $validUntil = $offer->getValidUntil();
 
 $offerAddresses = Address::getAllAdressesFormatted($customerId);
 $offerContacts = Kunde::getContacts($customerId);
+$offerGroups = OfferGroup::getForOffer($offer->getId());
 
 ?>
 <div class="mx-2.5 mt-2 mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -132,10 +134,34 @@ $offerContacts = Kunde::getContacts($customerId);
     </section>
 </div>
 
+<section class="defCont" id="offerGroups">
+    <div class="section-head">
+        <h2 class="section-title">Varianten</h2>
+        <span class="section-meta">optional</span>
+    </div>
+    <p class="field-hint mb-2">Mit Varianten bekommt der Kunde mehrere Alternativen in einem Angebot, jede mit eigener Summe. Posten werden einer Variante über „Reihenfolge und Varianten“ zugeordnet. Posten ohne Variante gelten für alle Varianten.</p>
+    <div class="offerGroupList flex flex-col gap-2">
+        <?php foreach ($offerGroups as $group): ?>
+            <div class="flex gap-2" data-id="<?= $group["id"] ?>">
+                <input class="input-primary flex-1" value="<?= htmlspecialchars($group["title"], ENT_QUOTES) ?>" aria-label="Name der Variante" data-id="<?= $group["id"] ?>" data-write="true" data-fun="renameGroup" <?= $isFinal ? "disabled" : "" ?>>
+                <?php if (!$isFinal): ?>
+                    <button type="button" class="btn-ghost btn-icon text-danger" data-id="<?= $group["id"] ?>" data-binding="true" data-fun="deleteGroup" title="Variante löschen" aria-label="Variante löschen"><?= Icon::get("trash-2") ?></button>
+                <?php endif; ?>
+            </div>
+        <?php endforeach; ?>
+    </div>
+    <?php if (!$isFinal): ?>
+        <div class="flex gap-2 mt-3">
+            <input id="newOfferGroup" class="input-primary flex-1" placeholder="z. B. Variante A: Folie matt" aria-label="Neue Variante">
+            <button data-binding="true" data-fun="addGroup" class="btn-secondary"><?= Icon::get("plus", 14) ?>Variante hinzufügen</button>
+        </div>
+    <?php endif; ?>
+</section>
+
 <section class="defCont">
     <div class="section-head">
         <h2 class="section-title">Posten</h2>
-        <button class="btn-secondary btn-sm" data-fun="changeItemsOrder" data-binding="true"><?= Icon::get("arrow-down-up", 14) ?>Reihenfolge</button>
+        <button class="btn-secondary btn-sm" data-fun="changeItemsOrder" data-binding="true"><?= Icon::get("arrow-down-up", 14) ?>Reihenfolge und Varianten</button>
     </div>
     <?= \Src\Classes\Controller\TemplateController::getTemplate("invoiceItems", [
         "services" => $services

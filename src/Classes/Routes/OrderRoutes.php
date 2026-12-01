@@ -12,6 +12,7 @@ class OrderRoutes extends Routes
      * @uses \Src\Classes\Project\Step::getSteps()
      * @uses \Src\Classes\Project\Angebot::getPDF()
      * @uses \Src\Classes\Project\DeliveryNote::getPDF()
+     * @uses \Src\Classes\Project\OrderConfirmation::getPDF()
      */
     protected static $getRoutes = [
         "/order/open" => [\Src\Classes\Project\Auftrag::class, "getOpenOrders"],
@@ -19,6 +20,7 @@ class OrderRoutes extends Routes
         "/order/{id}/steps" => [\Src\Classes\Project\Step::class, "getSteps"],
         "/order/offer/{offerId}/pdf" => [\Src\Classes\Project\Angebot::class, "getPDF"],
         "/order/{id}/delivery-note/pdf" => [\Src\Classes\Project\DeliveryNote::class, "getPDF"],
+        "/order/{id}/confirmation/pdf" => [\Src\Classes\Project\OrderConfirmation::class, "getPDF"],
     ];
 
     /**
@@ -37,6 +39,8 @@ class OrderRoutes extends Routes
      * @uses \Src\Classes\Project\Angebot::setContact()
      * @uses \Src\Classes\Project\Angebot::handleAltNames()
      * @uses \Src\Classes\Project\Angebot::addText()
+     * @uses \Src\Classes\Project\OfferGroup::add()
+     * @uses \Src\Classes\Project\OrderConfirmation::send()
      */
     protected static $postRoutes = [
         "/order" => [\Src\Classes\Project\Auftrag::class, "addOrder"],
@@ -54,6 +58,8 @@ class OrderRoutes extends Routes
         "/order/offer/{offerId}/contact" => [\Src\Classes\Project\Angebot::class, "setContact"],
         "/order/offer/{offerId}/alt-names" => [\Src\Classes\Project\Angebot::class, "handleAltNames"],
         "/order/offer/{offerId}/text" => [\Src\Classes\Project\Angebot::class, "addText"],
+        "/order/offer/{offerId}/groups" => [\Src\Classes\Project\OfferGroup::class, "add"],
+        "/order/{id}/confirmation/send" => [\Src\Classes\Project\OrderConfirmation::class, "send"],
     ];
 
     /**
@@ -72,6 +78,7 @@ class OrderRoutes extends Routes
      * @uses \Src\Classes\Project\Angebot::toggleText()
      * @uses \Src\Classes\Project\Angebot::editText()
      * @uses \Src\Classes\Project\OfferLayout::updateItemsOrder()
+     * @uses \Src\Classes\Project\OfferGroup::rename()
      */
     protected static $putRoutes = [
         "/order/{id}" => [\Src\Classes\Project\Auftrag::class, "updateOrder"],
@@ -90,6 +97,7 @@ class OrderRoutes extends Routes
         "/order/offer/{offerId}/text" => [\Src\Classes\Project\Angebot::class, "toggleText"],
         "/order/offer/{offerId}/text/{textId}" => [\Src\Classes\Project\Angebot::class, "editText"],
         "/order/offer/{offerId}/positions" => [\Src\Classes\Project\OfferLayout::class, "updateItemsOrder"],
+        "/order/offer/{offerId}/groups/{groupId}" => [\Src\Classes\Project\OfferGroup::class, "rename"],
     ];
 
     /**
@@ -99,6 +107,7 @@ class OrderRoutes extends Routes
      * @uses \Src\Classes\Project\Fahrzeug::removeVehicle()
      * @uses \Src\Classes\Project\Angebot::deleteOffer()
      * @uses \Src\Classes\Project\Angebot::deleteText()
+     * @uses \Src\Classes\Project\OfferGroup::delete()
      */
     protected static $deleteRoutes = [
         "/order/{id}" => [\Src\Classes\Project\Auftrag::class, "deleteOrder"],
@@ -107,5 +116,6 @@ class OrderRoutes extends Routes
         "/order/{id}/vehicles/{vehicleId}" => [\Src\Classes\Project\Fahrzeug::class, "removeVehicle"],
         "/order/offer/{offerId}" => [\Src\Classes\Project\Angebot::class, "deleteOffer"],
         "/order/offer/{offerId}/text/{textId}" => [\Src\Classes\Project\Angebot::class, "deleteText"],
+        "/order/offer/{offerId}/groups/{groupId}" => [\Src\Classes\Project\OfferGroup::class, "delete"],
     ];
 }

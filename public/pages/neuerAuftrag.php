@@ -7,6 +7,12 @@ use MaxBrennemann\PhpUtilities\Tools;
 
 $idCustomer = Tools::get("id");
 $fromOffer = (int) Tools::get("fromOffer");
+$offerGroup = (int) Tools::get("offerGroup");
+$offerGroupTitle = "";
+if ($fromOffer && $offerGroup) {
+    $group = array_find(\Src\Classes\Project\OfferGroup::getForOffer($fromOffer), fn($g) => $g["id"] === $offerGroup);
+    $offerGroupTitle = $group["title"] ?? "";
+}
 
 if ($idCustomer != null) {
     $mitarbeiter = DBAccess::selectQuery("SELECT prename, lastname, id FROM user");
@@ -29,10 +35,11 @@ if (Tools::get("id")) :
 	<input type="hidden" id="customerId" value="<?= $idCustomer ?>" data-variable="true">
 	<?php if ($fromOffer): ?>
 		<input type="hidden" id="fromOffer" value="<?= $fromOffer ?>" data-variable="true">
+		<input type="hidden" id="offerGroup" value="<?= $offerGroup ?>" data-variable="true">
 	<?php endif; ?>
 
 	<div class="mx-2.5 mt-2 mb-4">
-		<span class="group-label text-text-muted">Neuer Auftrag<?= $fromOffer ? " aus Angebot " . $fromOffer : "" ?></span>
+		<span class="group-label text-text-muted">Neuer Auftrag<?= $fromOffer ? " aus Angebot " . $fromOffer : "" ?><?= $offerGroupTitle !== "" ? ", " . htmlspecialchars($offerGroupTitle) : "" ?></span>
 		<h2 class="page-title"><?= $kundendaten["Firmenname"] ?: $personName ?></h2>
 		<p class="text-xs text-text-muted">Kunde <?= $idCustomer ?><?= $kundendaten["Firmenname"] && $personName ? " · " . $personName : "" ?></p>
 	</div>

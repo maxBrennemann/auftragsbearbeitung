@@ -76,6 +76,10 @@ const createInvoiceTable = async () => {
             "key": "Faelligkeitsdatum",
             "label": "Fälligkeitsdatum"
         },
+        {
+            "key": "Mahnstufe",
+            "label": "Zuletzt gemahnt"
+        },
     ];
     const columnConfig = {
         "hideOptions": ["edit", "delete", "addRow", "add", "move"],
