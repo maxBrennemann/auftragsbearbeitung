@@ -237,7 +237,7 @@ class Zeit extends Posten
      */
     public static function getPostenData(int $postennummer): array
     {
-        $query = "SELECT Nummer, ZeitInMinuten, Stundenlohn, Beschreibung, ohneBerechnung, discount, isInvoice 
+        $query = "SELECT Nummer, ZeitInMinuten, Stundenlohn, Beschreibung, ohneBerechnung, discount, isInvoice, offer_group_id
             FROM zeit, posten
             WHERE zeit.Postennummer = posten.Postennummer 
                 AND posten.Postennummer = :postennummer";
@@ -255,6 +255,7 @@ class Zeit extends Posten
             "notcharged" => $result["ohneBerechnung"],
             "isinvoice" => $result["isInvoice"],
             "discount" => $result["discount"],
+            "group" => (int) ($result["offer_group_id"] ?? 0),
             "timetable" => $resultTimeTable
         ];
 
@@ -365,6 +366,8 @@ class Zeit extends Posten
             self::erweiterteZeiterfassung($zeiterfassung, $ids[1]);
         }
 
+        OfferGroup::assignFromRequest($offerId, (int) $ids[0]);
+
         $item = self::getOfferItem($offerId, $ids[0]);
         if ($item === false || !$item instanceof Zeit) {
             return;
@@ -386,6 +389,7 @@ class Zeit extends Posten
         }
 
         self::writeUpdate($itemId);
+        OfferGroup::assignFromRequest($offerId, $itemId);
 
         $item = self::getOfferItem($offerId, $itemId);
         if ($item === false || !$item instanceof Zeit) {

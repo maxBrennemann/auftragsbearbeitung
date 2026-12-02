@@ -181,11 +181,11 @@ class Leistung extends Posten
 
     /**
      * @param int $postennummer
-     * @return array<string, string>
+     * @return array<string, string|int>
      */
     public static function getPostenData(int $postennummer): array
     {
-        $query = "SELECT Nummer, Beschreibung, `Einkaufspreis`, SpeziefischerPreis, meh, qty, Leistungsnummer, ohneBerechnung, discount, isInvoice FROM leistung_posten, posten WHERE leistung_posten.Postennummer = posten.Postennummer AND posten.Postennummer = $postennummer";
+        $query = "SELECT Nummer, Beschreibung, `Einkaufspreis`, SpeziefischerPreis, meh, qty, Leistungsnummer, ohneBerechnung, discount, isInvoice, offer_group_id FROM leistung_posten, posten WHERE leistung_posten.Postennummer = posten.Postennummer AND posten.Postennummer = $postennummer";
         $result = DBAccess::selectQuery($query)[0];
 
         $data =  [
@@ -198,6 +198,7 @@ class Leistung extends Posten
             "notcharged" => $result["ohneBerechnung"],
             "isinvoice" => $result["isInvoice"],
             "discount" => $result["discount"],
+            "group" => (int) ($result["offer_group_id"] ?? 0),
         ];
 
         return $data;
@@ -263,6 +264,7 @@ class Leistung extends Posten
         $data['anzahl'] = (float) Tools::get("anz");
 
         $ids = Posten::insertPosten("leistung", $data, $offerId);
+        OfferGroup::assignFromRequest($offerId, (int) $ids[0]);
 
         $item = self::getOfferItem($offerId, $ids[0]);
         if ($item === false || !$item instanceof Leistung) {
@@ -308,6 +310,7 @@ class Leistung extends Posten
         }
 
         self::writeUpdate($itemId);
+        OfferGroup::assignFromRequest($offerId, $itemId);
 
         $item = self::getOfferItem($offerId, $itemId);
         if ($item === false || !$item instanceof Leistung) {

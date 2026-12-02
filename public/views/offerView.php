@@ -164,7 +164,8 @@ $offerGroups = OfferGroup::getForOffer($offer->getId());
         <button class="btn-secondary btn-sm" data-fun="changeItemsOrder" data-binding="true"><?= Icon::get("arrow-down-up", 14) ?>Reihenfolge und Varianten</button>
     </div>
     <?= \Src\Classes\Controller\TemplateController::getTemplate("invoiceItems", [
-        "services" => $services
+        "services" => $services,
+        "itemsType" => "offer",
     ]); ?>
 </section>
 

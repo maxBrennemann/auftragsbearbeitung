@@ -65,6 +65,38 @@ class OfferGroup
         }
     }
 
+    /**
+     * Übernimmt die Variante aus dem Posten-Formular (Parameter "group", 0 = gemeinsamer Posten).
+     * Fehlt der Parameter, bleibt die Zuordnung unverändert. Läuft über das Layout, damit
+     * posten.position weiter der Dokumentreihenfolge folgt.
+     */
+    public static function assignFromRequest(int $offerId, int $itemId): void
+    {
+        $group = Tools::get("group");
+        if ($group === null) {
+            return;
+        }
+
+        $layout = OfferLayout::forOfferId($offerId);
+        if ($layout === null) {
+            return;
+        }
+
+        $entries = $layout->getOrderedOfferContent();
+        $changed = false;
+        foreach ($entries as &$entry) {
+            if ($entry["type"] === "item" && (int) $entry["id"] === $itemId && (int) $entry["group"] !== (int) $group) {
+                $entry["group"] = (int) $group;
+                $changed = true;
+            }
+        }
+        unset($entry);
+
+        if ($changed) {
+            $layout->saveLayout($entries);
+        }
+    }
+
     public static function deleteForOffer(int $offerId): void
     {
         DBAccess::deleteQuery("DELETE FROM offer_group WHERE offer_id = :offerId", [

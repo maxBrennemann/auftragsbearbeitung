@@ -17,6 +17,9 @@ let currentCustomerId = 0;
 
 const init = () => {
     addBindings(functionNames);
+
+    /* Posten angelegt, geändert, gelöscht oder umsortiert */
+    document.addEventListener("itemsChanged", () => getPDF());
 }
 
 const showOffer = (content: string, offerId: number, customerId: number) => {
