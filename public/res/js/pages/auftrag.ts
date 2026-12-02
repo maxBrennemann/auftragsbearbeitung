@@ -150,16 +150,24 @@ fnNames.click_setPayed = () => {
         return;
     }
 
-    ajax.post(`/invoice/${invoiceId}/paid`, {
+    ajax.post(`/api/v1/invoice/${invoiceId}/paid`, {
         "date": date,
         "paymentType": paymentType,
-    }).then(r => {
-        if (r.data.status == "success") {
-            (document.getElementById("orderPaymentState") as HTMLElement).innerHTML = `<p><span class="stamp stamp-ok">Bezahlt</span> Die Rechnung wurde am <span class="info-badge">${date}</span> per <span class="info-badge">${paymentType}</span> bezahlt.</p>
-                <button class="btn-secondary mt-2" data-binding="true" data-fun="setUnpaid">Als unbezahlt markieren</button>`;
-            addBindings(fnNames);
+    }).then((r: any) => {
+        if (r.data?.status !== "success") {
+            notification("", "failure", r.error ?? r.data?.message ?? "Die Zahlung konnte nicht gespeichert werden");
+            return;
         }
+
+        /* der Zahlungsstand wird serverseitig gerendert (orderFinishedView.php) */
+        reloadWithNotice("Zahlung gespeichert.", "success");
     });
+}
+
+/* Hinweise überleben das Neuladen über die Persistenz von js-classes (global.ts: setNotificationPersistance) */
+const reloadWithNotice = (message: string, type: "success" | "warning"): void => {
+    notification(message, type, "", type === "warning" ? 15000 : 5000);
+    window.location.reload();
 }
 
 fnNames.click_createCreditNote = () => {
@@ -198,10 +206,11 @@ fnNames.click_createCreditNote = () => {
         }
 
         if (r.data.mailRequested && !r.data.mailSent) {
-            alert(`Gutschrift Nr. ${r.data.number} wurde erstellt, konnte aber nicht per E-Mail versendet werden.`);
+            reloadWithNotice(`Gutschrift Nr. ${r.data.number} wurde erstellt, konnte aber nicht per E-Mail versendet werden.`, "warning");
+            return;
         }
 
-        window.location.reload();
+        reloadWithNotice(`Gutschrift Nr. ${r.data.number} wurde erstellt.`, "success");
     });
 }
 
@@ -231,24 +240,13 @@ fnNames.click_setUnpaid = () => {
 
     const invoiceId = getVariable("invoiceId");
 
-    ajax.delete(`/invoice/${invoiceId}/paid`).then(r => {
-        if (r.data.status == "success") {
-            (document.getElementById("orderPaymentState") as HTMLElement).innerHTML = `<p><span class="stamp stamp-warn">Unbezahlt</span> Die Rechnung wurde noch nicht beglichen.</p>
-                <label>
-                    <input type="date" id="inputPayDate" class="input-primary">
-                </label>
-                <select id="paymentType" class="input-primary">
-                    <option value="unbezahlt">Unbezahlt</option>
-                    <option value="ueberweisung">Überweisung</option>
-                    <option value="bar">Bar</option>
-                    <option value="paypal">PayPal</option>
-                    <option value="kreditkarte">Kreditkarte</option>
-                    <option value="amazonpay">AmazonPay</option>
-                    <option value="weiteres">Weiteres</option>
-                </select>
-                <button class="btn-primary" data-binding="true" data-fun="setPayed">Rechnung wurde bezahlt</button>`;
-            addBindings(fnNames);
+    ajax.delete(`/api/v1/invoice/${invoiceId}/paid`).then((r: any) => {
+        if (r.data?.status !== "success") {
+            notification("", "failure", r.error ?? r.data?.message ?? "Der Zahlungsstand konnte nicht geändert werden");
+            return;
         }
+
+        reloadWithNotice("Rechnung ist wieder als unbezahlt markiert.", "success");
     });
 }
 
@@ -267,17 +265,20 @@ fnNames.click_recreateInvoice = () => {
     const invoiceId = getVariable("invoiceId");
     ajax.post(`/api/v1/invoice/${invoiceId}/complete`, {
         "orderId": getOrderId(),
-    }).then(r => {
-        if (r.data.status !== "success") {
-            notification("", "failure", r.data.message);
-            const invoiceEmbed = document.getElementById("invoiceEmbed") as HTMLEmbedElement;
-            const src = invoiceEmbed.src;
-            invoiceEmbed.src = "";
-            invoiceEmbed.src = src;
-            const el = document.getElementById("showMissingFileWarning") as HTMLDivElement;
-            el.classList.add("hidden");
+    }).then((r: any) => {
+        if (r.data?.status !== "success") {
+            notification("", "failure", r.error ?? r.data?.message ?? "Die Rechnung konnte nicht neu erstellt werden");
             return;
         }
+
+        /* neu erzeugte Datei anzeigen und den Hinweis auf die fehlende Datei ausblenden */
+        const invoiceEmbed = document.getElementById("invoiceEmbed") as HTMLEmbedElement;
+        const src = invoiceEmbed.src;
+        invoiceEmbed.src = "";
+        invoiceEmbed.src = src;
+        const el = document.getElementById("showMissingFileWarning") as HTMLDivElement;
+        el.classList.add("hidden");
+        el.classList.remove("flex");
         notification("", "success");
     });
 }
@@ -307,10 +308,11 @@ fnNames.click_cancelInvoice = () => {
         }
 
         if (r.data.mailRequested && !r.data.mailSent) {
-            alert(`Stornorechnung Nr. ${r.data.number} wurde erstellt, konnte aber nicht per E-Mail versendet werden.`);
+            reloadWithNotice(`Stornorechnung Nr. ${r.data.number} wurde erstellt, konnte aber nicht per E-Mail versendet werden.`, "warning");
+            return;
         }
 
-        window.location.reload();
+        reloadWithNotice(`Stornorechnung Nr. ${r.data.number} wurde erstellt.`, "success");
     });
 }
 

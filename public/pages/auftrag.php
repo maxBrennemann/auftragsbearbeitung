@@ -23,11 +23,16 @@ try {
 
 <div class="grid grid-cols-6">
 	<?php if ($orderId <= 0): ?>
-		<div class="mt-4 bg-gray-50 p-3 rounded-lg col-span-6">
-			<p class="font-semibold">Kein (gültiger) Auftrag ausgewählt.</p>
-			<p>Liste aller offenen Aufträge</p>
-			<?= Auftrag::getOverview(); ?>
+		<div class="col-span-6 note note-warn m-2.5">
+			<p class="note-head"><?= Icon::get("triangle-alert", 14) ?>Kein Auftrag ausgewählt</p>
+			<p>Die Adresse enthält keine gültige Auftragsnummer. Unten einen offenen Auftrag auswählen.</p>
 		</div>
+		<section class="defCont col-span-6">
+			<div class="section-head">
+				<h2 class="section-title">Offene Aufträge</h2>
+			</div>
+			<?= Auftrag::getOverview(); ?>
+		</section>
 	<?php else: ?>
 		<input type="hidden" data-variable="true" value="<?= $auftrag->getKundennummer() ?>" id="customerId">
 		<input type="hidden" data-variable="true" value="<?= $orderId ?>" id="orderId">
@@ -284,7 +289,8 @@ try {
 				</div>
 				<div class="overflow-x-auto md:w-full">
 					<?= TemplateController::getTemplate("invoiceItems", [
-					    "services" => $services
+					    "services" => $services,
+					    "itemsType" => "order",
 					]); ?>
 				</div>
 			</section>
@@ -335,7 +341,7 @@ try {
 				<div class="section-head">
 					<h2 class="section-title">Farben</h2>
 				</div>
-				<span id="showColors"><?= $farbTable ?></span>
+				<div id="showColors"><?= $farbTable ?></div>
 				<div class="flex flex-col items-start gap-1 mt-2">
 					<button class="btn-secondary btn-sm" data-binding="true" data-fun="addColor"><?= Icon::get("plus", 14) ?>Neue Farbe</button>
 					<button class="btn-secondary btn-sm" data-fun="toggleCS" data-binding="true"><?= Icon::get("palette", 14) ?>Aus Bestand</button>
@@ -406,8 +412,9 @@ try {
 			</template>
 
 			<template id="templateExistingColor">
-				<p class="font-semibold">Vorhandene Farben:</p>
-				<div class="w-full h-60 overflow-y-scroll mt-1 bg-white rounded-md"></div>
+				<h3 class="font-semibold">Farben aus dem Bestand</h3>
+				<p class="field-hint">Anklicken, um Farben auszuwählen. Danach gemeinsam übernehmen.</p>
+				<div class="min-w-[min(28rem,85vw)] max-h-80 overflow-y-auto mt-2 pr-1" data-existing-colors></div>
 			</template>
 
 			<template id="templateCalculateGas">
