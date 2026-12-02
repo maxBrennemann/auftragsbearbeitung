@@ -68,6 +68,8 @@ class SearchController
         $searchController->limit = $limit;
 
         $type = $parsedQuery[0]["type"] ?? "all";
+        /* lesbare Kurzformen für die Filter in der Suche */
+        $type = ["wiki" => "wiki_articles", "kunden" => "kunde", "auftraege" => "auftrag", "produkte" => "produkt"][$type] ?? $type;
         $config = isset(SearchUtils::CONFIG[$type]) ? true : false;
 
         if ($type == "all" || $config == false) {
@@ -102,11 +104,12 @@ class SearchController
 
     public static function searchAll(): void
     {
-        $query = Tools::get("query");
-        $results = self::search($query, 20);
+        $query = trim((string) Tools::get("query"));
+        $results = $query === "" ? [] : self::search($query, 20);
 
         $template = TemplateController::getTemplate("searchResult", [
             "results" => $results,
+            "query" => $query,
         ]);
 
         JSONResponseHandler::sendResponse([

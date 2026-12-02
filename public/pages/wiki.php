@@ -17,7 +17,7 @@ $eintraege = Wiki::getTexts();
         <?php else: ?>
             <div class="flex flex-col gap-3">
                 <?php foreach ($eintraege as $eintrag): ?>
-                    <article class="sheet">
+                    <article class="sheet scroll-mt-20 target:border-ink target:ring-2 target:ring-ink-soft" id="wiki-<?= (int) $eintrag["id"] ?>">
                         <h3 class="font-heading font-bold text-ink"><?= $eintrag["title"] ?></h3>
                         <p class="mt-1 text-sm whitespace-pre-line"><?= $eintrag["content"] ?></p>
                     </article>

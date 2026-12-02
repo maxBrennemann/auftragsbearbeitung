@@ -154,6 +154,13 @@ const initSearch = () => {
 	if (globalSearch == null) {
 		return;
 	}
+
+	/* global.ts kann doppelt geladen sein (Seitenmodule importieren ../global, im Dev nach HMR mit ?t=…),
+	 * die Bindung hängt deshalb am Element und nicht an der Modulinstanz */
+	if (globalSearch.dataset.searchBound === "true") {
+		return;
+	}
+	globalSearch.dataset.searchBound = "true";
 	globalSearch.addEventListener("change", performGlobalSearch);
 
 	/* initSearch */
@@ -431,14 +438,20 @@ export const setInpupts = inputs => {
 }
 
 async function performGlobalSearch(e) {
-	const query = e.target.value;
-	const results = await ajax.get(`/api/v1/search/all?query=${query}`);
+	const query = e.target.value.trim();
+	if (query === "") {
+		return;
+	}
+
+	const results = await ajax.get(`/api/v1/search/all?query=${encodeURIComponent(query)}`);
 
 	const div = document.createElement("div");
 	div.innerHTML = results.data.html;
-	div.classList.add("h-96", "overflow-y-scroll", "min-w-96");
+	div.classList.add("flex", "flex-col", "min-h-0", "max-h-[70vh]", "w-[min(40rem,85vw)]");
 
 	createPopup(div);
+	/* mit Tab direkt zum ersten Treffer */
+	div.querySelector("a")?.focus();
 }
 
 export function getCookie(name) {
