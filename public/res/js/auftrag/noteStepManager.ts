@@ -63,7 +63,7 @@ const initStepsTable = async () => {
 
     table.addEventListener("rowEdit", editStep as EventListener);
     table.addEventListener("rowDelete", deleteStep as EventListener);
-    table.addEventListener("rowCheck", checkStep as EventListener);
+    table.addEventListener("rowCheck", (e: Event) => checkStep(e as CustomEvent));
 }
 
 const editStep = (e: CustomEvent) => {
