@@ -16,10 +16,12 @@ class NotificationManager
 
     /**
      * gets all unviewed notifications counted and returned
+     *
+     * @param bool $useCache pass false for long running requests (e.g. the events stream) that must see fresh values
      */
-    public static function getNotificationCount(): int
+    public static function getNotificationCount(bool $useCache = true): int
     {
-        if (self::$notificationCount != -1) {
+        if ($useCache && self::$notificationCount != -1) {
             return self::$notificationCount;
         }
 
@@ -30,13 +32,13 @@ class NotificationManager
             "user" => $user
         ]);
 
-        if ($result == null) {
-            self::$notificationCount = 0;
-            return 0;
-        } else {
-            self::$notificationCount = (int) $result[0]["c"];
-            return (int) $result[0]["c"];
+        $count = $result ? (int) $result[0]["c"] : 0;
+
+        if ($useCache) {
+            self::$notificationCount = $count;
         }
+
+        return $count;
     }
 
     /**
@@ -74,9 +76,10 @@ class NotificationManager
     private static function getTasks(): array
     {
         $user = User::getCurrentUserId();
-        $query = "SELECT * FROM user_notifications WHERE user_id = :user AND ischecked = 0 AND `type` = 1";
+        $query = "SELECT * FROM user_notifications WHERE user_id = :user AND ischecked = 0 AND `type` = :stepType ORDER BY created_at DESC, id DESC";
         return DBAccess::selectQuery($query, [
             "user" => $user,
+            "stepType" => NotificationType::TYPE_STEP,
         ]);
     }
 
@@ -85,51 +88,58 @@ class NotificationManager
      */
     private static function getNews(): array
     {
-        return DBAccess::selectQuery("SELECT * FROM user_notifications WHERE user_id = :user AND ischecked = 0 AND `type` != :stepType", [
+        return DBAccess::selectQuery("SELECT * FROM user_notifications WHERE user_id = :user AND ischecked = 0 AND `type` != :stepType ORDER BY created_at DESC, id DESC", [
             "user" => User::getCurrentUserId(),
             "stepType" => NotificationType::TYPE_STEP,
         ]);
     }
 
     /**
-     * @param int $limit
-     * @return array<int, array<string, string>>
+     * Returns the current user's notifications for the notification center.
+     *
+     * @param string $filter "all" or "unread"
+     * @return array<int, array<string, mixed>>
      */
-    public static function getRecentNotifications(int $limit = 10): array
+    public static function getNotificationsForUser(string $filter = "all", int $limit = 100): array
     {
-        $user = User::getCurrentUserId();
-        return DBAccess::selectQuery("SELECT * FROM user_notifications WHERE user_id = :user ORDER BY created_at DESC LIMIT :limit", [
-            "user" => $user,
+        $query = "SELECT n.id, n.type, n.content, n.specific_id, n.ischecked, n.created_at,
+                n.initiator, u.prename, u.lastname
+            FROM user_notifications n
+            LEFT JOIN `user` u ON u.id = n.initiator
+            WHERE n.user_id = :user";
+
+        if ($filter === "unread") {
+            $query .= " AND n.ischecked = 0";
+        }
+
+        $query .= " ORDER BY n.created_at DESC, n.id DESC LIMIT :limit";
+
+        $notifications = DBAccess::selectQuery($query, [
+            "user" => User::getCurrentUserId(),
             "limit" => $limit,
         ]);
+
+        $notifications = self::attachDisplayData($notifications);
+
+        foreach ($notifications as $key => $notification) {
+            $notifications[$key]["category"] = NotificationType::getCategory((int) $notification["type"]);
+            $notifications[$key]["initiatorName"] = trim(($notification["prename"] ?? "") . " " . ($notification["lastname"] ?? ""));
+        }
+
+        return $notifications;
     }
 
-    public static function checkActuality(): void
+    public static function getNotificationCountAjax(): void
     {
-        $user = User::getCurrentUserId();
-        $query = "UPDATE user_notifications 
-            JOIN schritte ON user_notifications.specific_id = schritte.Schrittnummer 
-            SET ischecked = 1 
-            WHERE user_notifications.`type` = 1 
-                AND schritte.istErledigt = 0 
-                AND user_id = $user;";
-        DBAccess::updateQuery($query);
+        JSONResponseHandler::sendResponse([
+            "count" => self::getNotificationCount(false),
+        ]);
     }
 
     public static function htmlNotification(): void
     {
-        $tasks = self::getTasks();
-        $news = self::getNews();
-
-        foreach ($tasks as $key => $task) {
-            $tasks[$key]['typeName'] = self::getTypeName((int) $task['type']);
-            $tasks[$key]['link'] = self::getSpecificLink((int) $task['type'], (int) $task['specific_id']);
-        }
-
-        foreach ($news as $key => $n) {
-            $news[$key]['typeName'] = self::getTypeName((int) $n['type']);
-            $news[$key]['link'] = self::getSpecificLink((int) $n['type'], (int) $n['specific_id']);
-        }
+        $tasks = self::attachDisplayData(self::getTasks());
+        $news = self::attachDisplayData(self::getNews());
 
         $tasksCount = self::getNotificationCountByType([NotificationType::TYPE_STEP]);
         $newsCount = self::getNotificationCountByType([], [NotificationType::TYPE_STEP]);
@@ -145,49 +155,83 @@ class NotificationManager
         ]);
     }
 
-    private static function getSpecificLink(int $type, int $id): string
+    /**
+     * Ergänzt typeName und link. Die Auftragsnummern für Schritte und Rechnungen
+     * werden gesammelt in je einer Abfrage geladen statt einzeln pro Zeile.
+     *
+     * @param array<int, array<string, mixed>> $notifications
+     * @return array<int, array<string, mixed>>
+     */
+    private static function attachDisplayData(array $notifications): array
     {
-        switch ($type) {
-            case 1:
-                $query = "SELECT Auftragsnummer FROM schritte WHERE Schrittnummer = :id";
-                $orderData = DBAccess::selectQuery($query, [
-                    "id" => $id,
-                ]);
-                $orderId = $orderData[0]["Auftragsnummer"];
-                return Link::getPageLink("auftrag") . "?id=$orderId#stepCont";
-            case 2:
-                break;
-            case 3:
-                break;
-            case 4:
-                return Link::getPageLink("auftrag") . "?id=$id";
-            case 5:
-                break;
-            case 6:
-                break;
-            case 7:
-                break;
-            default:
-                break;
+        $stepIds = [];
+        $invoiceIds = [];
+
+        foreach ($notifications as $notification) {
+            $type = (int) $notification["type"];
+            $id = (int) $notification["specific_id"];
+
+            if ($type === NotificationType::TYPE_STEP || $type === NotificationType::TYPE_STEP_UPDATE) {
+                $stepIds[$id] = $id;
+            } elseif ($type === NotificationType::ORDER_PAYED) {
+                $invoiceIds[$id] = $id;
+            }
         }
 
-        return "#";
+        $orderByStep = self::loadOrderIds("SELECT Schrittnummer AS id, Auftragsnummer AS orderId FROM schritte WHERE Schrittnummer IN", $stepIds);
+        $orderByInvoice = self::loadOrderIds("SELECT id, order_id AS orderId FROM invoice WHERE id IN", $invoiceIds);
+        $orderLink = Link::getPageLink("auftrag");
+
+        foreach ($notifications as $key => $notification) {
+            $type = (int) $notification["type"];
+            $id = (int) $notification["specific_id"];
+
+            $link = match ($type) {
+                /* show=true: bei abgerechneten Aufträgen sonst die Abschlussansicht, in der es #stepCont nicht gibt;
+                 * bei offenen Aufträgen ändert der Parameter nichts (auftrag.php) */
+                NotificationType::TYPE_STEP, NotificationType::TYPE_STEP_UPDATE => isset($orderByStep[$id])
+                    ? "$orderLink?id={$orderByStep[$id]}&show=true#stepCont" : "",
+                NotificationType::TYPE_NEW_ORDER, NotificationType::ORDER_FINISHED => $id > 0
+                    ? "$orderLink?id=$id" : "",
+                NotificationType::ORDER_PAYED => isset($orderByInvoice[$id])
+                    ? "$orderLink?id={$orderByInvoice[$id]}" : "",
+                default => "",
+            };
+
+            $notifications[$key]["typeName"] = NotificationType::getName($type);
+            /* leerer Link: es gibt kein Ziel mehr (z. B. gelöschter Schritt), die View zeigt dann nur Text */
+            $notifications[$key]["link"] = $link;
+        }
+
+        return $notifications;
     }
 
-    private static function getTypeName(int $type): string
+    /**
+     * @param array<int, int> $ids
+     * @return array<int, int> id => Auftragsnummer
+     */
+    private static function loadOrderIds(string $queryPrefix, array $ids): array
     {
-        $types = [
-            "erledigt",
-            "Schritt",
-            "",
-            "",
-            "Neuer Auftrag"
-        ];
-        return $types[$type] ?? "Benachrichtigung";
+        if (empty($ids)) {
+            return [];
+        }
+
+        $placeholders = implode(",", array_fill(0, count($ids), "?"));
+        $rows = DBAccess::selectQuery("$queryPrefix ($placeholders)", array_values($ids));
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int) $row["id"]] = (int) $row["orderId"];
+        }
+
+        return $map;
     }
 
     /**
      * addNotification adds a notification for a user or all users
+     *
+     * Bei einer Benachrichtigung an alle wird die auslösende Person ausgenommen – sie weiß
+     * ja schon, was sie getan hat. Aufgaben (TYPE_STEP) gehen dagegen an alle, auch an sie selbst.
      *
      * @param int|null $user_id     the id of the user who gets notified, if all users get notified, it is -1
      * @param int $type             the type of notification
@@ -197,16 +241,27 @@ class NotificationManager
     public static function addNotification(?int $user_id, int $type, string $content, int $specificId): void
     {
         $initiator = User::getCurrentUserId();
-        if (!User::validate($user_id) && $user_id !== -1) {
+        $content = mb_substr($content, 0, 128);
+
+        /* null or a non-positive id means: notify all users */
+        if ($user_id === null || $user_id <= 0) {
+            $user_id = -1;
+        }
+
+        /* check if it is a valid user, but leaving out our notify all */
+        if ($user_id !== -1 && !User::validate($user_id)) {
             throw new Exception("User not found.");
         }
 
-        if ($user_id == null || $user_id == -1) {
+        if ($user_id === -1) {
             $query = "INSERT INTO user_notifications (`user_id`, `initiator`, `type`, content, specific_id) VALUES ";
-            $allUsers = self::getAllUsers();
             $params = [];
 
-            foreach ($allUsers as $user) {
+            foreach (self::getAllUsers() as $user) {
+                if ($type !== NotificationType::TYPE_STEP && (int) $user["id"] === $initiator) {
+                    continue;
+                }
+
                 $params[] = [
                     $user["id"],
                     $initiator,
@@ -216,7 +271,9 @@ class NotificationManager
                 ];
             }
 
-            DBAccess::insertMultiple($query, $params);
+            if (!empty($params)) {
+                DBAccess::insertMultiple($query, $params);
+            }
         } else {
             DBAccess::insertQuery("INSERT INTO user_notifications (`user_id`, `initiator`, `type`, content, specific_id) VALUES (:userId, :initiator, :type, :content, :specificId)", [
                 "userId" => $user_id,
@@ -228,20 +285,25 @@ class NotificationManager
         }
     }
 
-    /*
-     * calls the addNotification function in order to set a notification if the specific trigger was bound to that notification
-     */
-    public static function addNotificationCheck(int $user_id, int $type, string $content, int $specificId): void
+    public static function deleteById(int $type, int $specificId): void
     {
-        $query = "UPDATE user_notifications SET ischecked = 1 WHERE specific_id = :specificId";
-        DBAccess::updateQuery($query, ["specificId" => $specificId]);
+        $query = "DELETE FROM user_notifications WHERE `type` = :type AND specific_id = :specificId";
+        DBAccess::deleteQuery($query, [
+            "type" => $type,
+            "specificId" => $specificId,
+        ]);
+    }
 
-        $query = "SELECT id FROM user_notifications WHERE specific_id = :specificId";
-        $result = DBAccess::selectQuery($query, ["specificId" => $specificId]);
-
-        if (!empty($result)) {
-            self::addNotification($user_id, $type, $content, $specificId);
-        }
+    /**
+     * Ein erledigter Schritt ist für niemanden mehr eine offene Aufgabe:
+     * die Aufgaben-Benachrichtigungen aller Nutzer dazu werden als gelesen markiert.
+     */
+    public static function resolveStepNotifications(int $stepId): void
+    {
+        DBAccess::updateQuery("UPDATE user_notifications SET ischecked = 1 WHERE `type` = :type AND specific_id = :stepId", [
+            "type" => NotificationType::TYPE_STEP,
+            "stepId" => $stepId,
+        ]);
     }
 
     /**
@@ -255,7 +317,7 @@ class NotificationManager
     public static function setNotificationsRead(): void
     {
         $uid = User::getCurrentUserId();
-        $id = Tools::get("id");
+        $id = (int) Tools::get("id");
 
         $query = "UPDATE user_notifications SET ischecked = 1 WHERE user_id = :uid AND id = :id";
         DBAccess::updateQuery($query, [
@@ -263,16 +325,24 @@ class NotificationManager
             "uid" => $uid,
         ]);
 
-        JSONResponseHandler::returnOK();
+        JSONResponseHandler::sendResponse([
+            "status" => "success",
+            "count" => self::getNotificationCount(false),
+        ]);
     }
 
-    public static function notifyFromEntity(int $userId, NotifiableEntity $entity): void
+    public static function setAllNotificationsRead(): void
     {
-        self::addNotification(
-            $userId,
-            $entity->getNotificationType(),
-            $entity->getNotificationContent(),
-            $entity->getNotificationSpecificId()
-        );
+        $uid = User::getCurrentUserId();
+
+        $query = "UPDATE user_notifications SET ischecked = 1 WHERE user_id = :uid";
+        DBAccess::updateQuery($query, [
+            "uid" => $uid,
+        ]);
+
+        JSONResponseHandler::sendResponse([
+            "status" => "success",
+            "count" => 0,
+        ]);
     }
 }

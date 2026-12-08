@@ -2,12 +2,13 @@ import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings";
 import { notification } from "js-classes/notifications";
 
-import { createPopup } from "../classes/helpers";
+import { createPopup, closePopupFor } from "../classes/helpers";
 import { getTemplate, setInpupts, clearInputs } from "../global";
 import type { FunctionMap, TableHeader, TableOptions } from "../types/types";
 
 import { DragSortManager } from "./DragSortManager";
-import { addRow, updateRow, renderTable } from "./table";
+import { notifyFailure } from "./feedback";
+import { renderTable } from "./table";
 import { initFileUploader } from "./upload";
 
 
@@ -18,6 +19,7 @@ interface ItemConfig {
 }
 
 interface Config {
+    tableName: string;
     type: string;
     itemType: string;
     surcharge: number;
@@ -40,6 +42,7 @@ const itemsConf: ItemConfig = {
 }
 
 const config: Config = {
+    tableName: "",
     type: "order",
     itemType: "time",
     surcharge: 0,
@@ -52,14 +55,15 @@ const config: Config = {
             table: {
                 className: ["w-full"],
             },
+            // Zahlen rechtsbündig mit gleich breiten Ziffern (tabular-nums kommt aus table.css)
             key: {
-                quantity: ["font-mono"],
-                price: ["font-mono", "whitespace-pre"],
-                totalPrice: ["font-mono", "whitespace-pre"],
-                purchasePrice: ["font-mono"],
+                quantity: ["text-right"],
+                price: ["text-right", "whitespace-nowrap"],
+                totalPrice: ["text-right", "whitespace-nowrap"],
+                purchasePrice: ["text-right", "whitespace-nowrap"],
             },
             sum: {
-                totalPrice: ["font-bold", "font-mono", "whitespace-pre"],
+                totalPrice: ["text-right", "whitespace-nowrap"],
             },
         },
         autoSort: true,
@@ -90,6 +94,7 @@ const config: Config = {
         {
             key: "quantity",
             label: "Menge",
+            align: "right",
         },
         {
             key: "unit",
@@ -98,14 +103,17 @@ const config: Config = {
         {
             key: "price",
             label: "Preis [€]",
+            align: "right",
         },
         {
             key: "totalPrice",
             label: "Gesamt [€]",
+            align: "right",
         },
         {
             key: "purchasePrice",
             label: "EK [€]",
+            align: "right",
         },
     ],
     extendedTimes: [],
@@ -140,6 +148,10 @@ export const getItemsTable = async (
     type: string = "order"
 ) => {
     const data = await getItems(id, type);
+
+    /* the table is rendered again after every change, so an earlier one has to go first */
+    document.getElementById(tableName)?.querySelectorAll("table").forEach(el => el.remove());
+
     const table = renderTable(
         tableName,
         config.tableHeader,
@@ -149,7 +161,6 @@ export const getItemsTable = async (
 
     table.addEventListener("rowDelete", deleteItem as EventListener);
     table.addEventListener("rowEdit", editItem as EventListener);
-    table.addEventListener("rowMove", moveItem as EventListener)
     table.addEventListener("rowUpload", (e: Event) => uploadItem(e as CustomEvent));
 
     const tbody = table.tBodies[0];
@@ -157,14 +168,22 @@ export const getItemsTable = async (
         itemSelector: "tr",
         handleSelector: ".drag-handle",
         ignoreSelector: ".empty-placeholder, .editable-row, .add-row",
-        onOrderChange: (positions) => {
-            console.log(positions)
-        },
+        onOrderChange: (positions) => saveItemsOrder(positions.map(position => Number(position.id))),
     });
 
     addExtraData(data, table);
     config.table = table;
+    config.tableName = tableName;
     return table;
+}
+
+/* positions and sums depend on all rows, so the table is reloaded as a whole */
+const reloadTable = async (): Promise<void> => {
+    if (config.tableName === "") {
+        return;
+    }
+
+    await getItemsTable(config.tableName, itemsConf.orderId, config.type);
 }
 
 const addExtraData = (data: any[], table: HTMLTableElement): void => {
@@ -180,31 +199,118 @@ const addExtraData = (data: any[], table: HTMLTableElement): void => {
     })
 }
 
+/* Art des Postens (Zeit/Leistung) über die btn-group im Formularkopf */
+const selectItemTab = (target: string): void => {
+    document.querySelectorAll<HTMLButtonElement>("[data-item-tab]").forEach(btn => {
+        const active = btn.dataset.itemTab === target;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-selected", String(active));
+    });
+
+    document.querySelectorAll<HTMLElement>("[data-item-panel]").forEach(panel => {
+        panel.classList.toggle("hidden", panel.id !== target);
+    });
+
+    config.itemType = target;
+    updateItemSum();
+}
+
+/* beim Bearbeiten lässt sich die Art eines Postens nicht ändern */
+const lockItemTabs = (locked: boolean): void => {
+    document.querySelectorAll<HTMLButtonElement>("[data-item-tab]").forEach(btn => {
+        btn.disabled = locked && btn.dataset.itemTab !== config.itemType;
+    });
+}
+
 const initItems = (): void => {
-    const tabButtons = document.querySelectorAll<HTMLButtonElement>(".tab-button");
-    const tabContent = document.querySelectorAll<HTMLElement>(".tab-content");
-
-    Array.from(tabButtons).forEach((button) => {
-        button.addEventListener("click", (e: Event) => {
-            const eventTarget = e.target as HTMLElement;
-            const target = eventTarget.dataset.target;
-
-            if (!target) return;
-
-            tabButtons.forEach(btn => btn.classList.remove("tab-active"));
-            button.classList.add("tab-active");
-
-            tabContent.forEach(content => {
-                if (content.id === target) {
-                    content.classList.remove("hidden");
-                } else {
-                    content.classList.add("hidden");
-                }
-            });
-
-            config.itemType = target;
+    document.querySelectorAll<HTMLButtonElement>("[data-item-tab]").forEach(button => {
+        button.addEventListener("click", () => {
+            const target = button.dataset.itemTab;
+            if (target) {
+                selectItemTab(target);
+            }
         });
     });
+
+    /* Summe bei jeder Eingabe aktualisieren, nicht erst beim Verlassen des Feldes */
+    const form = document.getElementById("showPostenAdd");
+    form?.addEventListener("input", updateItemSum);
+    form?.addEventListener("change", updateItemSum);
+}
+
+const getNumber = (id: string): number => {
+    const value = parseFloat((document.getElementById(id) as HTMLInputElement | null)?.value ?? "");
+    return isNaN(value) ? 0 : value;
+}
+
+const formatEur = (value: number): string => new Intl.NumberFormat("de-DE", {
+    "style": "currency",
+    "currency": "EUR",
+}).format(value);
+
+/* Vorschau der Postensumme; maßgeblich bleibt die Berechnung auf dem Server */
+const updateItemSum = (): void => {
+    const sumEl = document.getElementById("itemSum");
+    if (!sumEl) {
+        return;
+    }
+
+    let sum = config.itemType === "time"
+        ? getNumber("timeInput") / 60 * getNumber("wage")
+        : getNumber("anz") * getNumber("pre");
+
+    sum *= 1 - Math.min(Math.max(getNumber("getDiscount"), 0), 100) / 100;
+    if (getIsFree() === 1) {
+        sum = 0;
+    }
+
+    sumEl.textContent = formatEur(sum);
+}
+
+/* Seiten wie das Angebot hängen sich hier an, um z. B. die PDF-Vorschau neu zu laden */
+const notifyItemsChanged = (): void => {
+    document.dispatchEvent(new CustomEvent("itemsChanged"));
+}
+
+const setFormTitle = (title: string): void => {
+    (document.getElementById("itemFormTitle") as HTMLElement).textContent = title;
+}
+
+/* Varianten kommen aus dem Abschnitt „Varianten“ der Angebotsseite, der sich ohne Neuladen ändert */
+const fillGroupSelect = (): void => {
+    const field = document.getElementById("itemGroupField");
+    const select = document.getElementById("itemGroup") as HTMLSelectElement | null;
+    if (!field || !select) {
+        return;
+    }
+
+    const groups = Array.from(document.querySelectorAll<HTMLInputElement>(".offerGroupList input[data-id]"));
+    const selected = select.value;
+
+    select.options.length = 1;
+    groups.forEach(input => select.add(new Option(input.value, input.dataset.id)));
+    select.value = groups.some(input => input.dataset.id === selected) ? selected : "0";
+
+    field.classList.toggle("hidden", groups.length === 0);
+}
+
+const getGroupData = (): { group?: string } => {
+    const select = document.getElementById("itemGroup") as HTMLSelectElement | null;
+    if (config.type !== "offer" || !select) {
+        return {};
+    }
+
+    return { group: select.value };
+}
+
+const setGroup = (group: number | undefined): void => {
+    const select = document.getElementById("itemGroup") as HTMLSelectElement | null;
+    if (select) {
+        select.value = String(group ?? 0);
+        if (select.selectedIndex === -1) {
+            select.value = "0";
+        }
+    }
 }
 
 const deleteItem = (e: CustomEvent): void => {
@@ -217,12 +323,24 @@ const deleteItem = (e: CustomEvent): void => {
 
     const settingsContainer = createPopup(div);
     const btnDelete = document.createElement("button");
-    const btnCancel = settingsContainer.querySelector("button.btn-cancel");
 
     btnDelete.addEventListener("click", () => {
-        (btnCancel as HTMLButtonElement).click();
-        ajax.delete(`/api/v1/order-items/${data.type}/${data.id}`).then(() => {
-            data.row.remove();
+        closePopupFor(settingsContainer);
+        ajax.delete(`/api/v1/order-items/${data.type}/${data.id}`).then((r: any) => {
+            if (!r.success || r.data?.status !== "success") {
+                notifyFailure(r, "Der Posten konnte nicht gelöscht werden.");
+                return;
+            }
+
+            notification("", "success");
+            updatePrice(r.data.price);
+
+            if (itemsConf.editItemId == data.id) {
+                closeItemsMenu();
+            }
+
+            reloadTable();
+            notifyItemsChanged();
         });
     });
 
@@ -231,8 +349,24 @@ const deleteItem = (e: CustomEvent): void => {
     settingsContainer.appendChild(btnDelete);
 }
 
-const moveItem = (e: CustomEvent): void => {
-    console.log(e.detail);
+/* stores the order the rows were dragged into; the table is reloaded to show the new position numbers */
+const saveItemsOrder = (ids: number[]): void => {
+    const url = config.type === "offer"
+        ? `/api/v1/order-items/offer/${itemsConf.orderId}/positions`
+        : `/api/v1/order-items/${itemsConf.orderId}/positions`;
+
+    ajax.put(url, {
+        "positions": JSON.stringify(ids),
+    }).then((r: any) => {
+        if (!r.success || r.data?.status !== "success") {
+            notifyFailure(r, "Die Reihenfolge konnte nicht gespeichert werden.");
+        } else {
+            notification("", "success");
+            notifyItemsChanged();
+        }
+
+        reloadTable();
+    });
 }
 
 const uploadItem = async (e: CustomEvent) => {
@@ -246,28 +380,37 @@ const uploadItem = async (e: CustomEvent) => {
     const div = document.createElement("div");
     div.innerHTML = uploadFile.data.content;
     const optionsContainer = createPopup(div);
-    const btnCancel = optionsContainer.querySelector("button.btn-cancel");
     initFileUploader({
         "item": {
             "location": `/api/v1/order-items/${data.type}/${data.id}/add-files`,
         },
     });
 
-    div.addEventListener("fileUploaded", () => (btnCancel as HTMLButtonElement).click());
+    div.addEventListener("fileUploaded", () => closePopupFor(optionsContainer));
 }
 
 const editItem = (e: CustomEvent): void => {
     const data = e.detail;
     const type = data.type;
 
-    const itemsMenu = document.querySelector("#showPostenAdd") as HTMLElement;
-    const itemsMenuButton = document.querySelector("#showItemsMenu") as HTMLElement;
+    /* the row's edit button turns into a save button while the item is being edited */
+    if (itemsConf.editItemId != 0 && itemsConf.editItemId == data.id) {
+        saveEdit();
+        return;
+    }
 
-    itemsMenu.classList.remove("hidden");
-    itemsMenuButton.classList.add("hidden");
+    if (type !== "time" && type !== "service") {
+        notification("Produktposten können hier nicht bearbeitet werden.", "failure");
+        reloadTable();
+        return;
+    }
 
-    const tab = document.querySelector(`.tab-button[data-target="${type}"]`) as HTMLButtonElement;
-    tab.click();
+    const wasEditing = itemsConf.editItemId != 0;
+    openItemsMenu();
+
+    selectItemTab(type);
+    lockItemTabs(true);
+    setFormTitle(data.position ? `Posten ${data.position} bearbeiten` : "Posten bearbeiten");
 
     const addItem = document.querySelector("#addItem") as HTMLElement;
     const saveItem = document.querySelector("#saveItem") as HTMLElement;
@@ -277,6 +420,11 @@ const editItem = (e: CustomEvent): void => {
 
     itemsConf.editItemId = data.id;
     itemsConf.editItemRow = data.row;
+
+    /* switching from another item: its row still shows the save button */
+    if (wasEditing) {
+        reloadTable();
+    }
 
     switch (type) {
         case "time":
@@ -293,34 +441,74 @@ const editItem = (e: CustomEvent): void => {
 const editTime = async (id: number) => {
     const response = await ajax.get(`/api/v1/order-items/times/${id}`);
     const data = response.data;
+
+    /* load the stored time tracking entries, saving sends the complete list back */
+    resetExtendedTimes();
+    (data.timetable ?? []).forEach((entry: { from_time: number, to_time: number, date: string | null }) => {
+        createTimeInputRow({
+            start: minutesToTimeString(Number(entry.from_time)),
+            end: minutesToTimeString(Number(entry.to_time)),
+            date: entry.date ?? "",
+        });
+    });
+
     setInpupts({
-        "ids": {
+        "ids": withExistingIds({
             "timeInput": data.time,
             "wage": data.wage,
             "timeDescription": data.description,
-            "isFree": data.notcharged,
-            "addToInvoice": data.isinvoice,
+            "isFree": Number(data.notcharged) === 1,
+            "addToInvoice": Number(data.isinvoice) === 1,
             "getDiscount": data.discount,
-        },
+        }),
     });
+
+    setGroup(data.group);
+    calculateTime();
+}
+
+/* setInpupts bricht bei fehlenden Feldern ab; im Angebot fehlt z. B. „Auf die Rechnung übernehmen“ */
+const withExistingIds = (values: Record<string, unknown>): Record<string, unknown> => {
+    return Object.fromEntries(Object.entries(values).filter(([id]) => document.getElementById(id) !== null));
+}
+
+const minutesToTimeString = (minutes: number): string => {
+    const hours = Math.floor(minutes / 60).toString().padStart(2, "0");
+    const rest = (minutes % 60).toString().padStart(2, "0");
+    return `${hours}:${rest}`;
 }
 
 const editService = async (id: number) => {
     const response = await ajax.get(`/api/v1/order-items/services/${id}`);
     const data = response.data;
     setInpupts({
-        "ids": {
+        "ids": withExistingIds({
             "selectLeistung": data.type,
             "anz": data.quantity,
             "bes": data.description,
             "ekp": data.buyingprice,
             "pre": data.price,
             "meh": data.unit,
-            "isFree": data.notcharged,
-            "addToInvoice": data.isinvoice,
+            "isFree": Number(data.notcharged) === 1,
+            "addToInvoice": Number(data.isinvoice) === 1,
             "getDiscount": data.discount,
-        },
+        }),
     });
+
+    setSurchargeFromSelect();
+    setUnitLabel(data.unit ?? "");
+    setGroup(data.group);
+    updateItemSum();
+}
+
+const setSurchargeFromSelect = (): void => {
+    const select = document.getElementById("selectLeistung") as HTMLSelectElement;
+    config.surcharge = Number(select.options[select.selectedIndex]?.dataset.surcharge || 0);
+    (document.getElementById("surcharge") as HTMLElement).textContent = String(config.surcharge);
+}
+
+const setUnitLabel = (unit: string): void => {
+    (document.getElementById("showMeh") as HTMLElement).textContent = unit ? `in ${unit}` : "";
 }
 
 const saveEditTime = (): void => {
@@ -330,13 +518,21 @@ const saveEditTime = (): void => {
     }
 
     const data = getTimeData(wage);
-    ajax.put(`/api/v1/order-items/${itemsConf.orderId}/times/${itemsConf.editItemId}`, data).then((r: any) => {
+    const url = config.type === "offer"
+        ? `/api/v1/order-items/offer/${itemsConf.orderId}/times/${itemsConf.editItemId}`
+        : `/api/v1/order-items/${itemsConf.orderId}/times/${itemsConf.editItemId}`;
+
+    ajax.put(url, data).then((r: any) => {
         resetTimeInputs(r);
     });
 }
 
 const saveEditService = (): void => {
-    ajax.put(`/api/v1/order-items/${itemsConf.orderId}/services/${itemsConf.editItemId}`, getServiceData()).then((r: any) => resetServiceInputs(r));
+    const url = config.type === "offer"
+        ? `/api/v1/order-items/offer/${itemsConf.orderId}/services/${itemsConf.editItemId}`
+        : `/api/v1/order-items/${itemsConf.orderId}/services/${itemsConf.editItemId}`;
+
+    ajax.put(url, getServiceData()).then((r: any) => resetServiceInputs(r));
 }
 
 const getTimeData = (wage: number) => {
@@ -347,7 +543,9 @@ const getTimeData = (wage: number) => {
         noPayment: getIsFree(),
         addToInvoice: getAddToInvoice(),
         discount: (document.querySelector("#getDiscount") as HTMLInputElement).value,
-        times: JSON.stringify(config.extendedTimes),
+        /* removed rows stay in the list as empty placeholders and must not be stored */
+        times: JSON.stringify(config.extendedTimes.filter(time => time.start !== time.end)),
+        ...getGroupData(),
     }
 }
 
@@ -362,18 +560,30 @@ const getServiceData = () => {
         ohneBerechnung: getIsFree(),
         addToInvoice: getAddToInvoice(),
         discount: (document.querySelector("#getDiscount") as HTMLInputElement).value,
+        ...getGroupData(),
     };
+}
+
+const setWageError = (show: boolean): void => {
+    const wageEl = document.getElementById("wage") as HTMLInputElement;
+    document.getElementById("wageError")?.classList.toggle("hidden", !show);
+    if (show) {
+        wageEl.setAttribute("aria-invalid", "true");
+        wageEl.focus();
+    } else {
+        wageEl.removeAttribute("aria-invalid");
+    }
 }
 
 const getWage = (): false | number => {
     const wageEl = document.querySelector<HTMLInputElement>("#wage");
     if (!wageEl || wageEl.value === "") {
-        alert("Stundenlohn kann nicht leer sein.");
+        setWageError(true);
         return false;
     }
 
-    const wage = Number(wageEl.value);
-    return wage;
+    setWageError(false);
+    return Number(wageEl.value);
 }
 
 functionNames.click_addItem = async () => {
@@ -389,7 +599,7 @@ functionNames.click_addItem = async () => {
     }
 }
 
-functionNames.click_saveEdit = async () => {
+const saveEdit = (): void => {
     switch (config.itemType) {
         case "time":
             saveEditTime();
@@ -402,43 +612,60 @@ functionNames.click_saveEdit = async () => {
     }
 }
 
-const resetTimeInputs = (r: any) => {
-    if (r.data.status !== "success") {
-        notification("", "failure", r.message);
+functionNames.click_saveEdit = saveEdit;
+
+/* shared by add and edit, for times and services */
+const handleSaveResponse = (r: any) => {
+    if (!r.success || r.data?.status !== "success") {
+        notifyFailure(r, "Der Posten konnte nicht gespeichert werden.");
         return;
     }
 
     notification("", "success");
     updatePrice(r.data.price);
-    updateTable(r.data.data);
-
-    config.extendedTimes = [];
-    (document.getElementById("extendedTimeInput") as HTMLElement).innerHTML = "";
-
-    clearInputs({
-        "ids": ["timeInput", "timeDescription"],
-        "classes": ["timeInput", "dateInput"]
-    });
-
-    (document.querySelector("#isFree") as HTMLInputElement).checked = false;
-    (document.querySelector("#addToInvoice") as HTMLInputElement).checked = false;
-
-    resetItemsMenu();
+    closeItemsMenu();
+    reloadTable();
+    notifyItemsChanged();
 }
 
-const resetServiceInputs = (r: any) => {
-    if (r.data.status !== "success") {
-        notification("", "failure", r.message);
-        return;
+const resetTimeInputs = handleSaveResponse;
+const resetServiceInputs = handleSaveResponse;
+
+const resetExtendedTimes = (): void => {
+    config.extendedTimes = [];
+    (document.getElementById("extendedTimeInput") as HTMLElement).innerHTML = "";
+    calculateTime();
+}
+
+const clearItemInputs = (): void => {
+    resetExtendedTimes();
+    (document.getElementById("timePeriods") as HTMLDetailsElement).open = false;
+
+    clearInputs({ "ids": ["timeInput", "timeDescription", "bes", "meh"] });
+    (document.getElementById("anz") as HTMLInputElement).value = "1";
+    (document.getElementById("ekp") as HTMLInputElement).value = "0";
+    (document.getElementById("pre") as HTMLInputElement).value = "0";
+    (document.getElementById("getDiscount") as HTMLInputElement).value = "0";
+    setUnitLabel("");
+
+    const wage = document.getElementById("wage") as HTMLInputElement;
+    wage.value = wage.defaultValue;
+    setWageError(false);
+
+    const select = document.getElementById("selectLeistung") as HTMLSelectElement;
+    select.selectedIndex = 0;
+    setSurchargeFromSelect();
+    setGroup(0);
+
+    (document.querySelector("#isFree") as HTMLInputElement).checked = false;
+    const addToInvoice = document.querySelector<HTMLInputElement>("#addToInvoice");
+    if (addToInvoice) {
+        addToInvoice.checked = false;
     }
 
-    notification("", "success");
-    updatePrice(r.data.price);
-    updateTable(r.data.data);
-    clearInputs({ "ids": ["bes", "ekp", "pre", "meh", "anz"] });
-    (document.getElementById("selectLeistung") as HTMLSelectElement).value = "0";
-
-    resetItemsMenu();
+    setFormTitle("Neuer Posten");
+    lockItemTabs(false);
+    updateItemSum();
 }
 
 const addTime = (): void => {
@@ -448,42 +675,61 @@ const addTime = (): void => {
     }
 
     const data = getTimeData(wage);
+    const url = config.type === "offer"
+        ? `/api/v1/order-items/offer/${itemsConf.orderId}/times`
+        : `/api/v1/order-items/${itemsConf.orderId}/times`;
 
-    ajax.post(`/api/v1/order-items/${itemsConf.orderId}/times`, data).then((r: any) => resetTimeInputs(r));
+    ajax.post(url, data).then((r: any) => resetTimeInputs(r));
 }
 
 const addService = () => {
-    ajax.post(`/api/v1/order-items/${itemsConf.orderId}/services`, getServiceData()).then((r: any) => resetServiceInputs(r));
+    const url = config.type === "offer"
+        ? `/api/v1/order-items/offer/${itemsConf.orderId}/services`
+        : `/api/v1/order-items/${itemsConf.orderId}/services`;
+
+    ajax.post(url, getServiceData()).then((r: any) => resetServiceInputs(r));
 }
 
+/* bound to both "Hinzufügen" (menu closed) and "Abbrechen" (menu open) */
 functionNames.click_showItemsMenu = () => {
-   resetItemsMenu();
+    const itemsMenu = document.querySelector("#showPostenAdd") as HTMLElement;
+
+    if (itemsMenu.classList.contains("hidden")) {
+        openItemsMenu();
+        return;
+    }
+
+    const wasEditing = itemsConf.editItemId != 0;
+    closeItemsMenu();
+
+    /* the edited row still shows the save button */
+    if (wasEditing) {
+        reloadTable();
+    }
 }
 
-const resetItemsMenu = () => {
-    const itemsMenu = document.querySelector("#showPostenAdd") as HTMLElement;
-    const itemsMenuButton = document.querySelector("#showItemsMenu") as HTMLElement;
+const openItemsMenu = (): void => {
+    fillGroupSelect();
+    (document.querySelector("#showPostenAdd") as HTMLElement).classList.remove("hidden");
+    (document.querySelector("#showItemsMenu") as HTMLElement).classList.add("hidden");
+    updateItemSum();
+}
 
-    itemsMenu.classList.toggle("hidden");
-    itemsMenuButton.classList.toggle("hidden");
+/* hides the form, leaves edit mode and resets the inputs for the next posten */
+const closeItemsMenu = (): void => {
+    (document.querySelector("#showPostenAdd") as HTMLElement).classList.add("hidden");
+    (document.querySelector("#showItemsMenu") as HTMLElement).classList.remove("hidden");
 
-    const addItem = document.querySelector("#addItem") as HTMLElement;
-    const saveItem = document.querySelector("#saveItem") as HTMLElement;
-
-    addItem.classList.remove("hidden");
-    saveItem.classList.add("hidden");
+    (document.querySelector("#addItem") as HTMLElement).classList.remove("hidden");
+    (document.querySelector("#saveItem") as HTMLElement).classList.add("hidden");
 
     itemsConf.editItemRow = null;
     itemsConf.editItemId = 0;
 
-    // toggle edit button
+    clearItemInputs();
 }
 
-functionNames.click_selectLeistung = (e: Event): void => {
-    const el = e.target as HTMLSelectElement;
-    config.surcharge = Number(el.options[el.selectedIndex].dataset.surcharge || 0);
-    (document.querySelector("#surcharge") as HTMLInputElement).value = String(config.surcharge);
-}
+functionNames.click_selectLeistung = setSurchargeFromSelect;
 
 functionNames.click_calculatePrice = (): void => {
     const ekpEl = document.querySelector<HTMLInputElement>("#ekp");
@@ -491,12 +737,12 @@ functionNames.click_calculatePrice = (): void => {
     const price = parseFloat(ekpEl.value);
     if (isNaN(price)) return;
     const newPrice = price * (1 + (config.surcharge / 100));
-    (document.querySelector("#pre") as HTMLInputElement).value = String(newPrice);
+    (document.querySelector("#pre") as HTMLInputElement).value = newPrice.toFixed(2);
+    updateItemSum();
 }
 
 functionNames.write_changeMeh = (): void => {
-    const meh = (document.getElementById("meh") as HTMLInputElement).value;
-    (document.getElementById("showMeh") as HTMLElement).innerHTML = meh;
+    setUnitLabel((document.getElementById("meh") as HTMLInputElement).value);
 }
 
 /**
@@ -504,6 +750,10 @@ functionNames.write_changeMeh = (): void => {
 * @param {*} event this is the passed event
 */
 functionNames.click_createTimeInputRow = (): void => {
+    createTimeInputRow(undefined, true);
+}
+
+const createTimeInputRow = (initial: ExtendedTime = { start: "00:00", end: "00:00", date: "" }, focus: boolean = false): void => {
     const div = document.createElement("div");
     div.appendChild(getTemplate("templateTimeInput"));
 
@@ -524,18 +774,26 @@ functionNames.click_createTimeInputRow = (): void => {
     end.dataset.index = config.extendedTimes.length.toString();
     end.dataset.type = "end";
 
-    /* lazy solution */
-    const removeBtn = div.querySelector<HTMLButtonElement>(".btn-delete")!;
+    const removeBtn = div.querySelector<HTMLButtonElement>("[data-remove-time-row]")!;
     removeBtn.dataset.index = config.extendedTimes.length.toString();
-    removeBtn.addEventListener("click", (e) => {
+    removeBtn.addEventListener("click", () => {
         div.classList.add("hidden");
-        const index = Number((e.target as HTMLElement).dataset.index);
+        // vom Button lesen, nicht von e.target: der Klick kann auf dem Icon im Button landen
+        const index = Number(removeBtn.dataset.index);
         config.extendedTimes[index] = { start: "00:00", end: "00:00", date: "" };
         calculateTime();
     }, false);
 
-    config.extendedTimes.push({ start: "00:00", end: "00:00", date: "" });
-    start.focus();
+    if (initial.start !== initial.end) {
+        start.value = initial.start;
+        end.value = initial.end;
+        dateInput.value = initial.date;
+    }
+
+    config.extendedTimes.push({ ...initial });
+    if (focus) {
+        start.focus();
+    }
 }
 
 const adjustTime = (e: Event, type: keyof ExtendedTime): void => {
@@ -563,17 +821,28 @@ const adjustTime = (e: Event, type: keyof ExtendedTime): void => {
     calculateTime();
 }
 
+/* sobald Zeiträume erfasst sind, ergibt sich die Zeit daraus und ist nicht mehr direkt editierbar */
 const calculateTime = (): void => {
-    let minutes = 0;
+    const periods = config.extendedTimes.filter(time => time.start !== time.end);
+    const timeInput = document.getElementById("timeInput") as HTMLInputElement;
+    const hasPeriods = periods.length > 0;
 
-    for (const time of config.extendedTimes) {
-        const diff = getTime(time.start, time.end);
-        const min = Math.floor(diff / 1000 / 60);;
+    timeInput.readOnly = hasPeriods;
+    document.getElementById("timeInputHint")?.classList.toggle("hidden", !hasPeriods);
+    (document.getElementById("timePeriodsCount") as HTMLElement).textContent = hasPeriods ? `(${periods.length})` : "";
 
-        if (min >= 0) minutes += min;
+    if (hasPeriods) {
+        let minutes = 0;
+        for (const time of periods) {
+            const min = Math.floor(getTime(time.start, time.end) / 1000 / 60);
+            if (min >= 0) minutes += min;
+        }
+        timeInput.value = String(minutes);
+        /* geöffnet lassen, damit erfasste Zeiträume sichtbar bleiben (z. B. beim Bearbeiten) */
+        (document.getElementById("timePeriods") as HTMLDetailsElement).open = true;
     }
 
-    (document.getElementById("timeInput") as HTMLInputElement).value = String(minutes);
+    updateItemSum();
 }
 
 const getTime = (startValue: string, endValue: string): number => {
@@ -595,30 +864,25 @@ const getIsFree = (): number => {
     return isFreeValue;
 }
 
+/* im Angebot gibt es den Schalter nicht */
 const getAddToInvoice = (): number => {
-    const addToInvoice = document.querySelector("#addToInvoice") as HTMLInputElement;
-    const addToInvoiceValue = addToInvoice.checked ? 1 : 0;
-    return addToInvoiceValue;
+    const addToInvoice = document.querySelector<HTMLInputElement>("#addToInvoice");
+    return addToInvoice?.checked ? 1 : 0;
 }
 
-const updatePrice = (price: number): void => {
-    const el = document.getElementById("totalPrice")!;
-    el.innerText = new Intl.NumberFormat("de-DE", {
-        "style": "currency",
-        "currency": "EUR"
-    }).format(price);
-}
-
-const updateTable = (data: any): void => {
-    if (itemsConf.editItemId == 0) {
-        addRow(data, config.table, config.tableOptions, config.tableHeader);
-    } else {
-        updateRow(data, config.table, itemsConf.editItemRow, config.tableOptions, config.tableHeader);
+const updatePrice = (price: number | null | undefined): void => {
+    /* offers have no order total */
+    const el = document.getElementById("totalPrice");
+    if (!el || price === null || price === undefined) {
+        return;
     }
+
+    el.innerText = formatEur(price);
 }
 
-export const initInvoiceItems = (orderId = 0): void => {
+export const initInvoiceItems = (orderId = 0, type: string = "order"): void => {
     itemsConf.orderId = orderId;
+    config.type = type;
     addBindings(functionNames);
     initItems();
 }

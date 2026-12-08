@@ -27,27 +27,27 @@ if (import.meta.env.DEV) {
 }
 
 if (import.meta.env.DEV) {
-    const originalFetch = window.fetch;
+	const originalFetch = window.fetch;
 
-    window.fetch = async function (input, init) {
-        const response = await originalFetch(input, init);
+	window.fetch = async function (input, init) {
+		const response = await originalFetch(input, init);
 
-        const clone = response.clone();
-        let json = null;
+		const clone = response.clone();
+		let json = null;
 
-        try {
-            json = await clone.json();
-        } catch { /* Ignore */ }
+		try {
+			json = await clone.json();
+		} catch { /* Ignore */ }
 
-        if (json?.message?.xdebug) {
-            showDevError(json.message.xdebug, {
-                url: input,
-                method: init?.method || "GET"
-            });
-        }
+		if (json?.message?.xdebug) {
+			showDevError(json.message.xdebug, {
+				url: input,
+				method: init?.method || "GET"
+			});
+		}
 
-        return response;
-    };
+		return response;
+	};
 }
 
 function showDevError(xdebugHtml, meta) {
@@ -73,7 +73,7 @@ import { setNotificationPersistance } from "js-classes/notifications";
 
 import { createPopup } from "./classes/helpers";
 import { checkAutoOpenPopup, initImagePreviewListener } from "./classes/imagePreview";
-import { initNotificationService } from "./classes/notificationUpdater";
+import { initNotificationService, setNotificationAsRead } from "./classes/notificationUpdater";
 import { timeGlobalListener } from "./classes/timetracking";
 
 const fnNames = {};
@@ -149,7 +149,18 @@ const autoValidateEmails = () => {
 }
 
 const initSearch = () => {
+	// ohne Anmeldung (Login-Seite) hat die Kopfzeile kein Suchfeld
 	const globalSearch = document.querySelector(".searchContainer input");
+	if (globalSearch == null) {
+		return;
+	}
+
+	/* global.ts kann doppelt geladen sein (Seitenmodule importieren ../global, im Dev nach HMR mit ?t=…),
+	 * die Bindung hängt deshalb am Element und nicht an der Modulinstanz */
+	if (globalSearch.dataset.searchBound === "true") {
+		return;
+	}
+	globalSearch.dataset.searchBound = "true";
 	globalSearch.addEventListener("change", performGlobalSearch);
 
 	/* initSearch */
@@ -165,7 +176,7 @@ function initSearchListener() {
 			event.preventDefault();
 
 			const searchInput = document.querySelector(".searchContainer input");
-			searchInput.focus();
+			searchInput?.focus();
 		}
 	});
 }
@@ -182,6 +193,17 @@ function initSearchIcons() {
 	}
 }
 
+/* Handy: Suchfeld in der Kopfzeile auf- und zuklappen (CSS: .site-header.search-open) */
+fnNames.click_toggleHeaderSearch = () => {
+	const header = document.getElementById("siteHeader");
+	if (!header) return;
+
+	const isOpen = header.classList.toggle("search-open");
+	if (isOpen) {
+		(header.querySelector(".searchContainer input") as HTMLInputElement | null)?.focus();
+	}
+}
+
 fnNames.click_logout = () => {
 	const cookies = checkCookies();
 	let loginkey = "false";
@@ -193,27 +215,64 @@ fnNames.click_logout = () => {
 	}).then(() => location.reload());
 }
 
-fnNames.click_showNotifications = async () => {
-	const div = document.createElement("div");
-	div.classList.add("w-2/3", "z-10", "h-96");
-
-	const response = await ajax.get(`/api/v1/notification/template`);
+fnNames.click_showNotifications = async (event: Event) => {
+	const centerUrl = (event.currentTarget as HTMLElement | null)?.dataset.centerUrl ?? "/notifications";
 	const innerDiv = document.createElement("div");
-	innerDiv.innerHTML = response.data.html;
-
-	div.appendChild(innerDiv);
 	innerDiv.classList.add("notificationWrapper");
+
+	const loadNotifications = async () => {
+		const response = await ajax.get(`/api/v1/notification/template`);
+		innerDiv.innerHTML = response.data?.html ?? "";
+	};
+
+	await loadNotifications();
+
+	/*
+	 * Einträge werden per Ajax nachgeladen, daher Event-Delegation statt data-binding.
+	 * Neuigkeiten werden beim Anklicken als gelesen markiert, Aufgaben nicht (die verschwinden erst,
+	 * wenn der Schritt erledigt ist).
+	 */
+	innerDiv.addEventListener("click", async (event) => {
+		const link = (event.target as Element).closest<HTMLAnchorElement>("a[data-notification-read]");
+		if (link === null) {
+			return;
+		}
+
+		const id = link.dataset.notificationRead;
+		if (!id) {
+			return;
+		}
+
+		const hasTarget = link.getAttribute("href") !== "";
+		const opensElsewhere = event.ctrlKey || event.metaKey || event.shiftKey;
+
+		if (hasTarget && opensElsewhere) {
+			// Browser öffnet den Link selbst in neuem Tab/Fenster, hier bleibt das Popup offen
+			await setNotificationAsRead(id);
+			await loadNotifications();
+			return;
+		}
+
+		event.preventDefault();
+		await setNotificationAsRead(id);
+
+		if (hasTarget) {
+			window.location.href = link.href;
+		} else {
+			await loadNotifications();
+		}
+	});
 
 	const options = createPopup(innerDiv);
 	const goToNotifications = document.createElement("a");
 	goToNotifications.innerHTML = "Zum Benachrichtigungszentrum";
-	goToNotifications.href = "/notifications";
+	goToNotifications.href = centerUrl;
 	goToNotifications.classList.add("btn-primary");
 	options.appendChild(goToNotifications);
 }
 
 function validateEmail(email) {
-	const re = /^(([^<>()\[\]\.,;:\s@\"]+(\.[^<>()\[\]\.,;:\s@\"]+)*)|(\".+\"))@(([^<>()[\]\.,;:\s@\"]+\.)+[^<>()[\]\.,;:\s@\"]{2,})$/i;
+	const re = /^(([^<>()[\].,;:\s@"]+(\.[^<>()[\].,;:\s@"]+)*)|(".+"))@(([^<>()[\].,;:\s@"]+\.)+[^<>()[\].,;:\s@"]{2,})$/i;
 	return re.test(String(email).toLowerCase());
 }
 
@@ -239,7 +298,7 @@ function autosubmit() {
  * -  displays its content in an extra div next to the "i"
  */
 function initializeInfoBtn() {
-	let btns = document.getElementsByClassName("info-button");
+	let btns = document.querySelectorAll<HTMLElement>("[data-info]");
 
 	const loadTextDynamic = async (id: Number) => {
 		const response = await ajax.get(`/api/v1/manual/text/${id}`);
@@ -290,7 +349,8 @@ function initializeInfoBtn() {
 }
 
 window.addEventListener("click", function (event) {
-	if (!event.target.matches('info-button')) {
+	// Klicks auf einen Info-Button (auch auf das Icon darin) dürfen die gerade geöffnete Box nicht wieder schließen
+	if (!(event.target as Element).closest("[data-info]")) {
 		var dropdowns = document.getElementsByClassName("infoBox");
 		for (let i = 0; i < dropdowns.length; i++) {
 			var openDropdown = dropdowns[i];
@@ -320,16 +380,17 @@ export const clearInputs = (inputs) => {
 					document.getElementById(inputs[key][i]).value = "";
 				}
 				break;
-			case "class":
-				var classes = document.getElementsByClassName(inputs[key]);
-				for (c of classes) {
+			case "class": {
+				const elements = document.getElementsByClassName(inputs[key]);
+				for (const c of elements) {
 					c.value = "";
 				}
 				break;
+			}
 			case "classes":
 				for (let i = 0; i < inputs[key].length; i++) {
-					var classes = document.getElementsByClassName(inputs[key][i]);
-					for (let c of classes) {
+					const elements = document.getElementsByClassName(inputs[key][i]);
+					for (const c of elements) {
 						c.value = "";
 					}
 				}
@@ -376,33 +437,21 @@ export const setInpupts = inputs => {
 	}
 }
 
-/* side nav */
-fnNames.click_toggleNav = function () {
-	let sidenav = document.getElementById("sidenav");
-	if (sidenav.style.width == "250px") {
-		sidenav.style.width = "0";
-		let elements = document.getElementsByClassName("moveToSide");
-		for (let i = 0; i < elements.length; i++) {
-			elements[i].style.marginLeft = "0";
-		}
-	} else {
-		sidenav.style.width = "250px";
-		let elements = document.getElementsByClassName("moveToSide");
-		for (let i = 0; i < elements.length; i++) {
-			elements[i].style.marginLeft = "250px";
-		}
-	}
-}
-
 async function performGlobalSearch(e) {
-	const query = e.target.value;
-	const results = await ajax.get(`/api/v1/search/all?query=${query}`);
+	const query = e.target.value.trim();
+	if (query === "") {
+		return;
+	}
+
+	const results = await ajax.get(`/api/v1/search/all?query=${encodeURIComponent(query)}`);
 
 	const div = document.createElement("div");
 	div.innerHTML = results.data.html;
-	div.classList.add("h-96", "overflow-y-scroll", "min-w-96");
+	div.classList.add("flex", "flex-col", "min-h-0", "max-h-[70vh]", "w-[min(40rem,85vw)]");
 
 	createPopup(div);
+	/* mit Tab direkt zum ersten Treffer */
+	div.querySelector("a")?.focus();
 }
 
 export function getCookie(name) {

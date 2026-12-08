@@ -4,6 +4,7 @@ import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings"
 import { notification } from "js-classes/notifications";
 
+import { notifyFailure } from "../classes/feedback";
 import { createPopup } from "../classes/helpers";
 import { fetchAndRenderTable } from "../classes/table";
 import { tableConfig } from "../classes/tableconfig";
@@ -149,9 +150,12 @@ function updateProduct(type, content) {
     ajax.put(`/api/v1/product/${productData.productId}/type/${type}`, {
         content: content,
     }).then((response) => {
-        notification("", response.data.message);
-    }).catch((error) => {
-        notification("", "failure", JSON.stringify(error));
+        /* früher wurde response.data.message ("success") als Hinweis-Typ benutzt; bei Fehlern ist data null */
+        if (response.data?.message === "success") {
+            notification("", "success");
+        } else {
+            notifyFailure(response, "Die Änderung konnte nicht gespeichert werden.");
+        }
     });
 }
 

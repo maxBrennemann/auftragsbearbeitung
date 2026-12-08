@@ -8,7 +8,9 @@
  *      hidden?: string[],
  *      permissions?: string[],
  *      hooks?: array<string, array{class-string, string}>,
- *      joins?: array<string, mixed>
+ *      joins?: array<string, mixed>,
+ *      joinedColumns?: string[],
+ *      joinedColumnNames?: string[],
  * }>
  */
 function getTableConfig(): array
@@ -220,6 +222,8 @@ function getTableConfig(): array
                 "status",
                 "creation_date",
                 "performance_date",
+                "show_performance_date",
+                "performance_date_type",
                 "payment_date",
                 "finalized_date",
                 "amount",
@@ -245,88 +249,7 @@ function getTableConfig(): array
                 "Quelle",
                 "Aufschlag",
             ],
-            "permissions" => [],
-        ],
-        "module_sticker_image" => [
-            "columns" => [
-                "id_datei",
-                "id_motiv",
-                "image_sort",
-                "id_product",
-                "id_image_shop",
-                "description",
-                "image_order",
-            ],
-            "primaryKey" => "id_datei",
-            "names" => [
-                "Dateinummer",
-                "Motivnummer",
-                "Bildtyp",
-                "Produktnummer",
-                "Bildnummer im Shop",
-                "Beschreibung",
-                "Position",
-            ],
-            "permissions" => ["read", "create", "update", "delete"],
-            "joins" => [
-                "files" => [
-                    "relatedTable" => "dateien",
-                    "localKey" => "id_datei",
-                    "foreignKey" => "id",
-                ],
-            ],
-            "hooks" => [
-                "afterRead" => [\Src\Classes\Sticker\StickerImage::class, "prepareData"],
-                "afterJoin" => [\Src\Classes\Sticker\StickerImage::class, "prepareData"],
-            ],
-        ],
-        "module_sticker_sticker_data" => [
-            "columns" => [
-                "id",
-                "category",
-                "name",
-                "is_plotted",
-                "is_short_time",
-                "is_long_time",
-                "is_walldecal",
-                "is_multipart",
-                "is_shirtcollection",
-                "is_colorable",
-                "is_customizable",
-                "is_for_configurator",
-                "price_class",
-                "size_summary",
-                "creation_date",
-                "directory_name",
-                "is_revised",
-                "is_marked",
-                "additional_info",
-                "additional_data",
-            ],
-            "primaryKey" => "id",
-            "names" => [
-                "Nummer",
-                "Kategorie",
-                "Name",
-                "geplottet",
-                "Werbeaufkleber",
-                "Hochleistungsfolie",
-                "Wandtattoo",
-                "Mehrteilig",
-                "Textil",
-                "Einfärbbar",
-                "Personalisierbar",
-                "Für Konfigurator",
-                "Preisklasse",
-                "Größen",
-                "Erstelldatum",
-                "Verzeichnis",
-                "Überarbeitet",
-                "Gemerkt",
-                "Zusatzinfo",
-                "Erweiterte Infos",
-            ],
-            "permissions" => [],
+            "permissions" => ["read", "create", "update"],
         ],
         "pdf_texts" => [
             "columns" => [
@@ -345,7 +268,7 @@ function getTableConfig(): array
             "hidden" => [
                 //"status",
             ],
-            "permissions" => ["read", "create"], // TODO: add soft delete option
+            "permissions" => ["read", "create", "delete"], // TODO: add soft delete option
         ],
         "produkt" => [
             "columns" => [
@@ -393,7 +316,7 @@ function getTableConfig(): array
             "names" => [
                 "Nummer",
                 "Auftrag",
-                "allgemein",
+                "Zugewiesen an",
                 "Bezeichnung",
                 "Datum",
                 "Priorität",
@@ -411,6 +334,12 @@ function getTableConfig(): array
                         "prename",
                     ],
                 ],
+            ],
+            "joinedColumns" => [
+                "name",
+            ],
+            "joinedColumnNames" => [
+                "Zugewiesen an",
             ],
             "hooks" => [
                 "afterRead" => [\Src\Classes\Project\Step::class, "prepareData"],
@@ -476,9 +405,17 @@ function getTableConfigFrontOffice(): array
     $tableConfig = getTableConfig();
     $data = [];
     foreach ($tableConfig as $key => $table) {
+        $tableColumns = $table["columns"];
+        $tableHidden = $table["hidden"] ?? [];
+        $tableNames = $table["names"] ?? [];
+
+        // TODO: handle joined columns in a more elegant way, currently we just push them to the end of the columns list, which can lead to problems if there are multiple joined tables with overlapping column names
+        array_push($tableColumns, ...($table["joinedColumns"] ?? []));
+        array_push($tableNames, ...($table["joinedColumnNames"] ?? []));
+
         $data[$key] = [
             "primaryKey" => (string) ($table["primaryKey"] ?? ""),
-            "columns" => getTableColumns($table["columns"], $table["hidden"] ?? [], $table["names"] ?? []),
+            "columns" => getTableColumns($tableColumns, $tableHidden, $tableNames),
         ];
     }
 

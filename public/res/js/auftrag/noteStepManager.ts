@@ -2,7 +2,8 @@ import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings";
 import { notification } from "js-classes/notifications";
 
-import { fetchAndRenderTable } from "../classes/table";
+import { notifyFailure } from "../classes/feedback";
+import { fetchAndRenderTable, addRow } from "../classes/table";
 import { tableConfig } from "../classes/tableconfig";
 import { FunctionMap, TableOptions } from "../types/types";
 
@@ -10,22 +11,20 @@ const fnNames = {} as FunctionMap;
 const notesConfig = {
     orderId: 0,
 };
+const stepsConfig = {
+    tableOptions: {} as TableOptions,
+}
 
 const refs = {} as { [key: string]: HTMLElement };
 
 interface Note {
     title: string,
     note: string,
-    date: Date,
-    id: Number
+    date: string,
+    id: number
 }
 
 const initStepsTable = async () => {
-    const config = tableConfig["schritte"];
-    config.columns.push({
-        key: "name",
-        label: "Zugewiesen",
-    });
     const options: TableOptions = {
         hideOptions: ["move", "add", "addRow"],
         hide: [
@@ -35,7 +34,7 @@ const initStepsTable = async () => {
             "assignedTo",
             "finishingDate",
         ],
-        primaryKey: config.primaryKey,
+        primaryKey: tableConfig["schritte"].primaryKey,
         autoSort: true,
         styles: {
             table: {
@@ -55,19 +54,71 @@ const initStepsTable = async () => {
         options.conditions["istErledigt"] = "1";
     }
 
+    stepsConfig.tableOptions = options;
     const table = await fetchAndRenderTable("stepTable", "schritte", options);
-    //table.addEventListener("rowInsert", () => addOrderType(table, options));
+
+    if (table == null) {
+        notification("Fehler beim Laden der Bearbeitungsschritte", "failure");
+        return;
+    }
+
+    table.addEventListener("rowEdit", editStep as EventListener);
+    table.addEventListener("rowDelete", deleteStep as EventListener);
+    table.addEventListener("rowCheck", (e: Event) => checkStep(e as CustomEvent));
+}
+
+const editStep = (e: CustomEvent) => {
+
+}
+
+const deleteStep = (e: CustomEvent) => {
+    const data = e.detail;
+    const stepNumber = data["Schrittnummer"];
+
+    ajax.delete(`/api/v1/notes/step/${stepNumber}`, {
+        "orderId": notesConfig.orderId,
+    }).then(r => {
+        if (r.success && r.data?.status == "success") {
+            notification("", "success");
+            data.row.remove();
+        } else {
+            notifyFailure(r, "Der Schritt konnte nicht gelöscht werden.");
+        }
+    });
+}
+
+const checkStep = async (e: CustomEvent) => {
+    const data = e.detail;
+    const stepNumber = data["Schrittnummer"];
+
+    if (!confirm(`Schritt "${data["Bezeichnung"] ?? ""}" als erledigt markieren?`)) {
+        return;
+    }
+
+    const r = await ajax.put(`/api/v1/notes/step/${stepNumber}`);
+    if (!r.success || r.data?.status != "success") {
+        notifyFailure(r, "Der Schritt konnte nicht als erledigt markiert werden.");
+        return;
+    }
+
+    notification("", "success");
+
+    const showAll = (document.getElementById("toggleSteps") as HTMLInputElement | null)?.checked;
+    if (showAll) {
+        // alle Schritte werden angezeigt: Zeile bleibt, nur der Haken entfällt
+        data.row.classList.add("opacity-60");
+        data.row.querySelector('button[title="Erledigt"]')?.remove();
+    } else {
+        data.row.remove();
+    }
 }
 
 const displayNotes = (notes: Note[]) => {
     if (!refs.noteContainer) return;
 
     refs.notesContainer.classList.remove("hidden");
+    const templateNote = document.getElementById("templateNote") as HTMLTemplateElement;
     notes.forEach(note => {
-        notes.push(note);
-
-        /* clone templateNote */
-        const templateNote = document.getElementById("templateNote") as HTMLTemplateElement;
         const clone = templateNote.content.cloneNode(true) as HTMLElement;
 
         const noteTitle = clone.querySelector(".noteTitle") as HTMLInputElement;
@@ -77,7 +128,7 @@ const displayNotes = (notes: Note[]) => {
         noteTitle.addEventListener("change", updateNote);
 
         const noteText = clone.querySelector(".noteText") as HTMLTextAreaElement;
-        noteText.innerHTML = note.note;
+        noteText.value = note.note;
         noteText.dataset.id = note.id.toString();
         noteText.dataset.type = "note";
         noteText.addEventListener("change", updateNote);
@@ -89,13 +140,13 @@ const displayNotes = (notes: Note[]) => {
         });
 
         const noteDate = clone.querySelector(".noteDate") as HTMLSpanElement;
-        noteDate.innerHTML = note.date.toString();
+        noteDate.textContent = note.date.toString();
 
         const noteShowDelete = clone.querySelector(".showDelete") as HTMLButtonElement;
         noteShowDelete.addEventListener("click", function (e: Event) {
             const target = e.target as HTMLElement;
             if (!target) return;
-            const el = target.parentNode?.parentNode;
+            const el = target.closest(".noteCard");
             const noteDelete = el?.querySelector(".noteDelete");
             noteDelete?.classList.toggle("hidden");
         });
@@ -112,19 +163,22 @@ function updateNote(e: any) {
     const id = e.target.dataset.id;
     const type = e.target.dataset.type;
 
-    ajax.put(`/api/v1/notes/${notesConfig.orderId}`, {
-        id: id,
+    ajax.put(`/api/v1/notes/${id}`, {
         type: type,
         data: data
     }).then(r => {
-        if (r.data.status == "success") {
+        if (r.success && r.data?.status == "success") {
             notification("", "success");
+        } else {
+            notifyFailure(r, "Die Änderung konnte nicht gespeichert werden.");
         }
     });
 }
 
 fnNames.click_addBearbeitungsschritt = () => {
-    const name = (document.getElementById("processingStepName") as HTMLInputElement).value;
+    const nameInput = document.getElementById("processingStepName") as HTMLInputElement;
+
+    const name = nameInput.value;
     const date = (document.getElementById("processingStepDate") as HTMLInputElement).value;
     const hideStatus = (document.getElementById("processingStepStatus") as HTMLInputElement).checked;
     const priority = (document.getElementById("processingStepPriority") as HTMLInputElement).value;
@@ -135,8 +189,11 @@ fnNames.click_addBearbeitungsschritt = () => {
     }
 
     if (name.length < 3) {
+        nameInput.classList.add("ring-red-500");
         return;
     }
+
+    nameInput.classList.remove("ring-red-500");
 
     ajax.post(`/api/v1/notes/step/${notesConfig.orderId}`, {
         "name": name,
@@ -144,7 +201,26 @@ fnNames.click_addBearbeitungsschritt = () => {
         "hide": hideStatus,
         "priority": priority,
         "assignedTo": assignedTo,
-    }).then(r => {});
+    }).then(r => {
+        if (!r.success) {
+            notifyFailure(r, "Der Schritt konnte nicht angelegt werden.");
+            return;
+        }
+
+        const table = document.querySelector("#stepTable table") as HTMLTableElement;
+        const row = {
+            Schrittnummer: r.data.stepId,
+            Auftragsnummer: notesConfig.orderId,
+            assignedTo: assignedTo,
+            Bezeichnung: name,
+            Datum: date,
+            Priority: r.data.priority,
+            finishingDate: "0000-00-00",
+            istErledigt: hideStatus ? "1" : "0",
+            name: document.querySelector(`#processingStepSelectBy option[value='${assignedTo}']`)?.textContent || "",
+        };
+        addRow(row, table, stepsConfig.tableOptions);
+    });
 }
 
 fnNames.click_toggleAddStep = () => {
@@ -159,26 +235,18 @@ async function getNotes() {
     return await ajax.get(`/api/v1/notes/${notesConfig.orderId}`);
 }
 
-/**
- * adds a note to the database
- * 
- * @returns 
- */
-function sendNote() {
+fnNames.click_sendNote = () => {
     const note = document.querySelector("#addNotes") as HTMLDivElement;
     if (note == undefined) {
-        return null;
+        return;
     }
 
     const title = (note.querySelector(".noteTitle") as HTMLInputElement).value;
     const content = (note.querySelector(".noteText") as HTMLTextAreaElement).value;
     const date = (note.querySelector(".noteDate") as HTMLInputElement).value;
 
-    const addNewNoteBtn = document.getElementById("addNewNote") as HTMLButtonElement;
-    addNewNoteBtn.classList.remove("hidden");
-
     if (title == "") {
-        return null;
+        return;
     }
 
     ajax.post(`/api/v1/notes/${notesConfig.orderId}`, {
@@ -186,6 +254,11 @@ function sendNote() {
         "note": content,
         "date": date,
     }).then(r => {
+        if (!r.success) {
+            notifyFailure(r, "Die Notiz konnte nicht gespeichert werden.");
+            return;
+        }
+
         notification("", "success");
         displayNotes([{
             "title": title,
@@ -198,10 +271,13 @@ function sendNote() {
         (note.querySelector(".noteText") as HTMLTextAreaElement).value = "";
 
         note.classList.toggle("hidden");
+
+        const addNewNoteBtn = document.getElementById("addNewNote") as HTMLButtonElement;
+        addNewNoteBtn.classList.remove("hidden");
     });
 }
 
-const cancelNote = () => {
+fnNames.click_cancelNote = () => {
     const note = document.querySelector("#addNotes") as HTMLElement;
     const title = note.querySelector(".noteTitle") as HTMLInputElement;
     const content = note.querySelector(".noteText") as HTMLTextAreaElement;
@@ -216,12 +292,16 @@ const cancelNote = () => {
 
 /* function creates a popup window that asks the user whether he wants the note to be deleted or not */
 function removeNote(event: any) {
-    const id = event.target.parentNode.querySelector(".noteTitle").dataset.id;
+    const noteCard = (event.target as HTMLElement).closest(".noteCard");
+    if (!noteCard) return;
+
+    const id = noteCard.querySelector<HTMLElement>(".noteTitle")?.dataset.id;
     ajax.delete(`/api/v1/notes/${id}`).then(r => {
-        if (r.data.status == "success") {
+        if (r.success && r.data?.status == "success") {
             notification("", "success");
-            const noteContainer = event.target.parentNode;
-            noteContainer.parentNode.removeChild(noteContainer);
+            noteCard.remove();
+        } else {
+            notifyFailure(r, "Die Notiz konnte nicht gelöscht werden.");
         }
     });
 }
@@ -254,10 +334,8 @@ fnNames.click_updateSelectBy = () => {
     el.disabled = !el.disabled;
 }
 
-fnNames.click_sendNote = sendNote;
 fnNames.click_removeNote = removeNote;
 fnNames.click_addNewNote = addNewNote;
-fnNames.click_cancelNote = cancelNote;
 
 export function initNotes(orderId: any) {
     notesConfig.orderId = parseInt(orderId);
@@ -268,7 +346,7 @@ export function initNotes(orderId: any) {
 
     if (refs.noteContainer != null) {
         getNotes().then(r => {
-            if (r.data.length == 0) {
+            if (!r.success || !r.data || r.data.length == 0) {
                 return;
             }
 

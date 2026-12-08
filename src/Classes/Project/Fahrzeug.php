@@ -160,5 +160,6 @@ class Fahrzeug
 
         DBAccess::insertMultiple($queryOrder, $valuesOrder);
         DBAccess::insertMultiple($queryVehicle, $valuesVehicle);
+        $uploadHandler->sendResponse($files);
     }
 }

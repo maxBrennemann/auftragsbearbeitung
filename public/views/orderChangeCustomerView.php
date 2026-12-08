@@ -8,11 +8,10 @@ $customers = [];
 
 <div>
     <h3 class="font-semibold">Neuen Kunden wählen</h3>
-    <p class="text-xs">Hier über die Suche einen neuen Kunden auswählen.</p>
+    <p class="field-hint">Über die Suche den Kunden finden, dem der Auftrag gehören soll.</p>
 
-    <div class="mt-2">
-        <div class="search bg-gray-50 px-4 py-2 rounded-md inline-flex w-full items-center">
-            <p class="mr-3">Suche:</p>
+    <div class="mt-3">
+        <div class="[&_.searchContainer]:w-full">
             <?= TemplateController::getTemplate("search", [
                 "searchId" => "searchCustomers",
                 "placeHolder" => "Kundennummer oder Name eingeben",

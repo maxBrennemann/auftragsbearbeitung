@@ -32,12 +32,13 @@ services:
     command: ["crond", "-f", "-l", "2"]
 
   database:
-    image: mariadb:12
+    image: mariadb:12.3
     environment:
       MARIADB_DATABASE: ${DB_DATABASE}
       MARIADB_USER: ${DB_USERNAME}
       MARIADB_PASSWORD: ${DB_PASSWORD}
       MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      TZ: Europe/Berlin
     volumes:
       - db_data:/var/lib/mysql
     networks:

@@ -1,6 +1,6 @@
 services:
   nginx:
-    image: nginx:1.29.2
+    image: nginx:1.31.8
     ports:
       - 80:80
       - 443:443
@@ -38,10 +38,12 @@ services:
       - donotstart
 
   database:
-    image: mariadb:12
+    image: mariadb:12.3
     ports:
       - "3306:3306"
     command: --lower_case_table_names=1
+    volumes:
+      - db_data:/var/lib/mysql
     environment:
       MYSQL_KEY_BUFFER_SIZE: 16M
       MYSQL_READ_BUFFER_SIZE: 2M
@@ -50,6 +52,7 @@ services:
       MARIADB_USER: ${DB_USERNAME}
       MARIADB_PASSWORD: ${DB_PASSWORD}
       MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      TZ: Europe/Berlin
 
   phpmyadmin:
     depends_on:
@@ -61,3 +64,6 @@ services:
       PMA_HOST: database
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
       UPLOAD_LIMIT: 300M
+
+volumes:
+  db_data:

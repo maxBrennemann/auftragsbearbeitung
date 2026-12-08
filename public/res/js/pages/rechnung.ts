@@ -1,9 +1,12 @@
 import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings"
-import { notification } from "js-classes/notifications";
+import { notification, notificationLoader, notificationReplace } from "js-classes/notifications";
+import { Check } from "lucide";
 
 import { DragSortManager } from "../classes/DragSortManager";
-import { createPopup } from "../classes/helpers";
+import { errorText, escapeHtml, notifyFailure } from "../classes/feedback";
+import { createPopup, closePopupFor } from "../classes/helpers";
+import { iconHtml } from "../classes/icon";
 import { FunctionMap } from "../types/types";
 
 const functionNames: FunctionMap = {};
@@ -27,13 +30,15 @@ function init() {
 
     const orderId = document.getElementById("orderId") as HTMLInputElement;
     config.orderId = parseInt(orderId.value);
+    // Ausgewählte Texte bringt rechnung.php bereits als aria-pressed="true" mit
 
-    const invoiceTexts = document.querySelectorAll<HTMLElement>(".invoiceTexts");
-    invoiceTexts.forEach(text => {
-        const active = text.dataset.active;
-        if (active == "1") {
-            text.classList.add("bg-blue-200");
-            text.classList.remove("bg-gray-100");
+    // Textkarten sind role="button": auch per Tastatur (Enter/Leertaste) umschaltbar
+    document.querySelector(".defaultInvoiceTexts")?.addEventListener("keydown", (e: Event) => {
+        const event = e as KeyboardEvent;
+        const card = (event.target as HTMLElement).closest<HTMLElement>(".invoiceTexts");
+        if (card && event.target === card && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault();
+            card.click();
         }
     });
 }
@@ -42,17 +47,30 @@ functionNames.click_addText = () => {
     ajax.post(`/api/v1/invoice/${config.invoiceId}/text`, {
         "text": (document.getElementById("newText") as HTMLInputElement).value,
     }).then((r: any) => {
-        if (r.data.status !== "success") {
-            notification("", "failure", r.data.message);
+        if (r.data?.status !== "success") {
+            notifyFailure(r, "Der Text konnte nicht hinzugefügt werden.");
             return;
         }
         notification("", "success");
 
-        const newText = document.createElement("p");
-        newText.className = "invoiceTexts bg-blue-200 rounded-xl cursor-pointer p-3 select-none";
+        const newText = document.createElement("div");
+        newText.className = "invoiceTexts choice-card";
+        newText.setAttribute("role", "button");
+        newText.tabIndex = 0;
+        newText.setAttribute("aria-pressed", "true");
         newText.dataset.active = "1";
         newText.dataset.id = r.data.id;
-        newText.innerHTML = (document.getElementById("newText") as HTMLInputElement).value;
+
+        const mark = document.createElement("span");
+        mark.className = "choice-mark";
+        mark.setAttribute("aria-hidden", "true");
+        mark.innerHTML = iconHtml(Check, { size: 12 });
+
+        const textEl = document.createElement("p");
+        textEl.className = "flex-auto text-sm";
+        textEl.textContent = (document.getElementById("newText") as HTMLInputElement).value;
+
+        newText.append(mark, textEl);
         newText.onclick = toggleText;
 
         document.querySelector(".defaultInvoiceTexts")?.appendChild(newText);
@@ -62,25 +80,86 @@ functionNames.click_addText = () => {
     });
 }
 
-functionNames.click_editText = () => {
+functionNames.click_editText = (e: Event) => {
+    const target = e.currentTarget as HTMLElement;
+    e.stopPropagation();
 
+    const id = target.dataset.id;
+    const card = target.closest(".invoiceTexts") as HTMLElement;
+    const textEl = card.querySelector("p") as HTMLElement;
+
+    const div = document.createElement("div");
+    div.classList.add("w-96");
+
+    const title = document.createElement("p");
+    title.classList.add("font-semibold");
+    title.innerHTML = "Text bearbeiten";
+
+    const textarea = document.createElement("textarea");
+    textarea.className = "input-primary w-full mt-2";
+    textarea.rows = 4;
+    textarea.value = textEl.innerText;
+
+    div.appendChild(title);
+    div.appendChild(textarea);
+
+    const btnContainer = createPopup(div);
+
+    const saveBtn = document.createElement("button");
+    saveBtn.classList.add("btn-primary");
+    saveBtn.innerHTML = "Übernehmen";
+
+    saveBtn.addEventListener("click", () => {
+        const newText = textarea.value;
+        ajax.put(`/api/v1/invoice/${config.invoiceId}/text/${id}`, {
+            "text": newText,
+        }).then((r: any) => {
+            if (r.data?.status !== "success") {
+                notifyFailure(r, "Der Text konnte nicht gespeichert werden.");
+                return;
+            }
+            notification("", "success");
+            textEl.innerText = newText;
+            getPDF();
+        });
+        closePopupFor(btnContainer);
+    });
+    btnContainer.appendChild(saveBtn);
 }
 
-functionNames.click_deleteText = () => {
+functionNames.click_deleteText = (e: Event) => {
+    const target = e.currentTarget as HTMLElement;
+    e.stopPropagation();
 
+    if (!confirm("Soll dieser Text wirklich gelöscht werden?")) {
+        return;
+    }
+
+    const id = target.dataset.id;
+    ajax.delete(`/api/v1/invoice/${config.invoiceId}/text/${id}`).then((r: any) => {
+        if (r.data?.status !== "success") {
+            notifyFailure(r, "Der Text konnte nicht gelöscht werden.");
+            return;
+        }
+        notification("", "success");
+        target.closest(".invoiceTexts")?.remove();
+        getPDF();
+    });
 }
 
 const toggleText = (e: Event) => {
     const target = e.currentTarget as HTMLElement;
-    target.classList.toggle("bg-blue-200");
-    target.classList.toggle("bg-gray-100");
+    const wasPressed = target.getAttribute("aria-pressed") === "true";
+    // sofort sichtbar umschalten, bei Fehler zurücksetzen
+    target.setAttribute("aria-pressed", String(!wasPressed));
 
     ajax.put(`/api/v1/invoice/${config.invoiceId}/text`, {
         "textId": target.dataset.id,
         "text": target.innerText,
     }).then((r: any) => {
-        if (r.data.status !== "success") {
-            notification("", "failure", r.data.message);
+        if (r.data?.status !== "success") {
+            target.setAttribute("aria-pressed", String(wasPressed));
+            notifyFailure(r, "Der Text konnte nicht umgeschaltet werden.");
             return;
         }
         notification("", "success");
@@ -102,8 +181,8 @@ functionNames.write_invoiceDate = (e: Event) => {
     ajax.post(`/api/v1/invoice/${config.invoiceId}/invoice-date`, {
         "date": date,
     }).then((r: any) => {
-        if (r.data.status !== "success") {
-            notification("", "failure", r.data.message);
+        if (r.data?.status !== "success") {
+            notifyFailure(r, "Das Rechnungsdatum konnte nicht gespeichert werden.");
             return;
         }
         notification("", "success");
@@ -114,12 +193,25 @@ functionNames.write_invoiceDate = (e: Event) => {
 
 functionNames.write_serviceDate = (e: Event) => {
     const element = e.target as HTMLInputElement;
-    const date = element.value;
+    writePerformanceDate(element.value, "date");
+}
+
+functionNames.write_serviceDateWeek = (e: Event) => {
+    const element = e.target as HTMLInputElement;
+    writePerformanceDate(element.value, "week");
+}
+
+const writePerformanceDate = (value: string, type: "date" | "week") => {
+    if (!value) {
+        return;
+    }
+
     ajax.post(`/api/v1/invoice/${config.invoiceId}/service-date`, {
-        "date": date,
+        "date": value,
+        "type": type,
     }).then((r: any) => {
-        if (r.data.status !== "success") {
-            notification("", "failure", r.data.message);
+        if (r.data?.status !== "success") {
+            notifyFailure(r, "Das Leistungsdatum konnte nicht gespeichert werden.");
             return;
         }
         notification("", "success");
@@ -128,16 +220,65 @@ functionNames.write_serviceDate = (e: Event) => {
     });
 }
 
-functionNames.click_completeInvoice = () => {
-    ajax.post(`/api/v1/invoice/${config.invoiceId}/complete`, {
-        "orderId": config.orderId,
+functionNames.write_togglePerformanceDateVisibility = (e: Event) => {
+    const element = e.target as HTMLInputElement;
+    ajax.post(`/api/v1/invoice/${config.invoiceId}/service-date/visibility`, {
+        "show": element.checked ? "1" : "0",
     }).then((r: any) => {
-        if (r.data.data.status !== "success") {
-            notification("", "failure", r.data.data.message);
+        if (r.data?.status !== "success") {
+            notifyFailure(r, "Die Einstellung konnte nicht gespeichert werden.");
             return;
         }
         notification("", "success");
-        window.history.go(-1);
+
+        getPDF();
+    });
+}
+
+functionNames.write_selectPerformanceDateType = (e: Event) => {
+    const element = e.target as HTMLSelectElement;
+    const type = element.value as "date" | "week";
+
+    const dateInput = document.getElementById("performanceDateInput") as HTMLInputElement;
+    const weekInput = document.getElementById("performanceWeekInput") as HTMLInputElement;
+
+    dateInput.classList.toggle("hidden", type === "week");
+    weekInput.classList.toggle("hidden", type === "date");
+
+    writePerformanceDate(type === "week" ? weekInput.value : dateInput.value, type);
+}
+
+/*
+ * Abschließen erzeugt die PDF und verschickt die Rechnung, das dauert einige Sekunden: Button sperren und
+ * Ladehinweis zeigen, danach zum Auftrag (zeigt den abgeschlossenen Zustand mit Rechnung und Zahlung).
+ * Früher ging es per history.go(-1) zurück; war die Seite direkt geöffnet (neuer Tab, Link aus einer
+ * Benachrichtigung), passierte dadurch gar nichts. Der Erfolgshinweis übersteht die Weiterleitung
+ * (Persistenz in js-classes, global.ts).
+ */
+functionNames.click_completeInvoice = (e: Event) => {
+    const button = e.currentTarget as HTMLButtonElement;
+    if (button.disabled) {
+        return;
+    }
+
+    const isReassign = button.dataset.reassign === "true";
+    button.disabled = true;
+    notificationLoader("completeInvoice", isReassign ? "Rechnung wird dem Auftrag zugeordnet …" : "Rechnung wird abgeschlossen …");
+
+    ajax.post(`/api/v1/invoice/${config.invoiceId}/complete`, {
+        "orderId": config.orderId,
+    }).then((r: any) => {
+        if (!r.success || r.data?.status !== "success") {
+            const reason = errorText(r, "Die Rechnung konnte nicht abgeschlossen werden.");
+            notificationReplace("completeInvoice", escapeHtml(reason), "failure", reason);
+            button.disabled = false;
+            return;
+        }
+
+        notificationReplace("completeInvoice", isReassign
+            ? `Rechnung Nr. ${r.data.number} ist dem Auftrag wieder zugeordnet.`
+            : `Rechnung Nr. ${r.data.number} wurde abgeschlossen.`, "success");
+        window.location.href = `/auftrag?id=${config.orderId}`;
     });
 }
 
@@ -148,8 +289,8 @@ functionNames.write_selectAddress = (e: Event) => {
     ajax.post(`/api/v1/invoice/${config.invoiceId}/address`, {
         "addressId": addressId,
     }).then((r: any) => {
-        if (r.data.message !== "OK") {
-            notification("", "failure", r.data.message);
+        if (r.data?.message !== "OK") {
+            notifyFailure(r, "Die Adresse konnte nicht übernommen werden.");
             return;
         }
         notification("", "success");
@@ -165,8 +306,8 @@ functionNames.write_selectContact = (e: Event) => {
     ajax.post(`/api/v1/invoice/${config.invoiceId}/contact`, {
         "contactId": contactId,
     }).then((r: any) => {
-        if (r.data.message !== "OK") {
-            notification("", "failure", r.data.message);
+        if (r.data?.message !== "OK") {
+            notifyFailure(r, "Der Ansprechpartner konnte nicht übernommen werden.");
             return;
         }
         notification("", "success");
@@ -190,8 +331,7 @@ functionNames.click_addAltName = async () => {
 
     saveBtn.addEventListener("click", () => {
         saveAltNames(div);
-        const btnCancel = btnContainer.querySelector("button.btn-cancel") as HTMLButtonElement;
-        btnCancel.click()
+        closePopupFor(btnContainer);
     });
     btnContainer.appendChild(saveBtn);
 
@@ -234,8 +374,7 @@ functionNames.click_changeItemsOrder = async () => {
 
     saveBtn.addEventListener("click", () => {
         saveOrder();
-        const btnCancel = btnContainer.querySelector("button.btn-cancel") as HTMLButtonElement;
-        btnCancel.click()
+        closePopupFor(btnContainer);
     });
     btnContainer.appendChild(saveBtn);
 
@@ -296,8 +435,10 @@ const saveAltNames = (container: HTMLElement) => {
 }
 
 const getPDF = () => {
-    var iframe = document.getElementById("invoicePDFPreview") as HTMLIFrameElement;
-    iframe.src = iframe.src;
+    const iframe = document.getElementById("invoicePDFPreview") as HTMLIFrameElement;
+    const src = iframe.src;
+    iframe.src = "";
+    iframe.src = src;
 }
 
 functionNames.click_goBack = () => {

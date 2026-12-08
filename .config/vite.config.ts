@@ -2,12 +2,10 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
-import type { ProcessOptions } from 'postcss';
 import type { ServerOptions } from 'vite';
 import type { Plugin } from 'vite';
 
 import { defineConfig } from "vite";
-import postcssConfig from "./postcss.config.ts";
 import tailwindcss from "@tailwindcss/vite";
 
 function jsToTsRedirectPlugin(): Plugin {
@@ -74,12 +72,11 @@ export default defineConfig({
 
     root: path.resolve(__dirname, "../public/res/js"),
 
-    css: {
-        postcss: postcssConfig as ProcessOptions,
-    },
-
     server: {
         origin: "https://localhost:5173",
+        /* header.php and the dev CSP hardcode 5173, so fail loudly instead of silently moving to 5174 */
+        port: 5173,
+        strictPort: true,
         https: httpsConfig,
         hmr: {
             overlay: true,
@@ -89,6 +86,13 @@ export default defineConfig({
                 path.resolve(__dirname, "../"),
             ],
         },
+        proxy: {
+            '/fonts': {
+                target: 'https://localhost:5173/res/css/fonts',
+                rewrite: (path) => path.replace(/^\/fonts/, ''),
+                secure: false
+            }
+        }
     },
 
     esbuild: {

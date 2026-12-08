@@ -57,7 +57,7 @@ class Zeit extends Posten
             "<div class=\"flex items-center justify-between gap-4\">
                 <span class=\"flex-grow\">{$this->ZeitInMinuten}</span>
                 <div class=\"flex-shrink-0 min-w-[50px] text-right\">
-                    <button class=\"btn-primary-small additional-data-btn ml-1\" data-id=\"{$this->postennummer}\">Mehr</button>
+                    <button class=\"btn-secondary btn-sm additional-data-btn ml-1\" data-id=\"{$this->postennummer}\">Mehr</button>
                 </div>
             </div>"
             : $this->ZeitInMinuten;
@@ -65,9 +65,9 @@ class Zeit extends Posten
         $timeData["MEH"] =  "min";
         $timeData["Beschreibung"] = $this->beschreibung;
         $timeData["Einkaufspreis"] = "-";
-        $timeData["Gesamtpreis"] = $this->bekommePreis_formatted();
+        $timeData["Gesamtpreis"] = Posten::formatPrice($this->bekommePreis());
         $timeData["type"] = "addPostenZeit";
-        $timeData["Bezeichnung"] = "<button class=\"btn-primary-small\">Zeit</button>";
+        $timeData["Bezeichnung"] = "<span class=\"type-label\">Zeit</span>";
 
         return $timeData;
     }
@@ -116,13 +116,14 @@ class Zeit extends Posten
     private function bekommePreisTabelle(): string
     {
         if ($this->discount != -1) {
-            $originalPrice = number_format($this->kalkulierePreis(), 2, ',', '') . "€";
+            $originalPrice = Posten::formatPrice($this->kalkulierePreis());
+            $discountedPrice = Posten::formatPrice($this->bekommePreis());
             $discount_table = "
 				<table class=\"innerTable\">
 					<tr>
 						<td>Preis</td>
 						<td>{$originalPrice}</td>
-						<td>{$this->bekommePreis_formatted()}</td>
+						<td>{$discountedPrice}</td>
 					</tr>
 					<tr>
 						<td>Rabatt</td>
@@ -132,7 +133,7 @@ class Zeit extends Posten
 
             return $discount_table;
         } else {
-            return number_format($this->bekommePreis(), 2, ',', '') . "€";
+            return Posten::formatPrice($this->bekommePreis());
         }
     }
 
@@ -236,7 +237,7 @@ class Zeit extends Posten
      */
     public static function getPostenData(int $postennummer): array
     {
-        $query = "SELECT Nummer, ZeitInMinuten, Stundenlohn, Beschreibung, ohneBerechnung, discount, isInvoice 
+        $query = "SELECT Nummer, ZeitInMinuten, Stundenlohn, Beschreibung, ohneBerechnung, discount, isInvoice, offer_group_id
             FROM zeit, posten
             WHERE zeit.Postennummer = posten.Postennummer 
                 AND posten.Postennummer = :postennummer";
@@ -254,6 +255,7 @@ class Zeit extends Posten
             "notcharged" => $result["ohneBerechnung"],
             "isinvoice" => $result["isInvoice"],
             "discount" => $result["discount"],
+            "group" => (int) ($result["offer_group_id"] ?? 0),
             "timetable" => $resultTimeTable
         ];
 
@@ -300,7 +302,7 @@ class Zeit extends Posten
     {
         $data = [];
         $data["ZeitInMinuten"] = (int) Tools::get("time");
-        $data["Stundenlohn"] = (int) Tools::get("wage");
+        $data["Stundenlohn"] = (float) Tools::get("wage");
         $data["Beschreibung"] = (string) Tools::get("description");
         $data["Auftragsnummer"] = Tools::get("id");
         $data["ohneBerechnung"] = Tools::get("noPayment");
@@ -328,25 +330,11 @@ class Zeit extends Posten
             return;
         }
 
-        $item = [];
-        $item["position"] = $data->getPosition();
-        $item["price"] = $data->bekommeEinzelPreis();
-        $item["totalPrice"] = $data->bekommePreis();
-        $item["quantity"] = $data->bekommeErweiterteZeiterfassungTabelle();
-
-        $data = $data->fillToArray([]);
-        $item["id"] = $data["Postennummer"];
-        $item["name"] = $data["Bezeichnung"];
-        $item["description"] = $data["Beschreibung"];
-        $item["price"] = $data["Preis"];
-        $item["unit"] = $data["MEH"];
-        $item["totalPrice"] = $data["Gesamtpreis"];
-        $item["purchasePrice"] = $data["Einkaufspreis"];
-
+        /* same shape as the items list (incl. type and extraData), so the row stays editable/deletable */
         JSONResponseHandler::sendResponse([
             "status" => "success",
             "price" => $price,
-            "data" => $item,
+            "data" => Posten::formatItemsForTable([$data])[0],
         ]);
     }
 
@@ -354,16 +342,70 @@ class Zeit extends Posten
     {
         $idItem = (int) Tools::get("itemId");
         $data = self::getPostenData($idItem);
-        
+
         JSONResponseHandler::sendResponse($data);
     }
 
-    public static function update(): void
+    public static function addToOffer(): void
     {
-        $orderId = (int) Tools::get("id");
+        $offerId = (int) Tools::get("id");
+
+        $data = [];
+        $data["ZeitInMinuten"] = (int) Tools::get("time");
+        $data["Stundenlohn"] = (float) Tools::get("wage");
+        $data["Beschreibung"] = (string) Tools::get("description");
+        $data["ohneBerechnung"] = Tools::get("noPayment");
+        $data["discount"] = (int) Tools::get("discount");
+        $data["addToInvoice"] = 0;
+
+        $ids = Posten::insertPosten("zeit", $data, $offerId);
+
+        /* erweiterte Zeiterfassung */
+        $zeiterfassung = json_decode(Tools::get("times"), true);
+        if (count($zeiterfassung) != 0) {
+            self::erweiterteZeiterfassung($zeiterfassung, $ids[1]);
+        }
+
+        OfferGroup::assignFromRequest($offerId, (int) $ids[0]);
+
+        $item = self::getOfferItem($offerId, $ids[0]);
+        if ($item === false || !$item instanceof Zeit) {
+            return;
+        }
+
+        JSONResponseHandler::sendResponse([
+            "status" => "success",
+            "data" => Posten::formatItemsForTable([$item])[0],
+        ]);
+    }
+
+    public static function updateInOffer(): void
+    {
+        $offerId = (int) Tools::get("id");
         $itemId = (int) Tools::get("itemId");
+
+        if (self::getOfferItem($offerId, $itemId) === false) {
+            JSONResponseHandler::throwError(404, "Posten gehört nicht zu diesem Angebot");
+        }
+
+        self::writeUpdate($itemId);
+        OfferGroup::assignFromRequest($offerId, $itemId);
+
+        $item = self::getOfferItem($offerId, $itemId);
+        if ($item === false || !$item instanceof Zeit) {
+            return;
+        }
+
+        JSONResponseHandler::sendResponse([
+            "status" => "success",
+            "data" => Posten::formatItemsForTable([$item])[0],
+        ]);
+    }
+
+    private static function writeUpdate(int $itemId): void
+    {
         $zeitInMinuten = (int) Tools::get("time");
-        $stundenlohn = (int) Tools::get("wage");
+        $stundenlohn = (float) Tools::get("wage");
         $beschreibung = (string) Tools::get("description");
         $ohneBerechnung = Tools::get("noPayment");
         $discount = (int) Tools::get("discount");
@@ -393,13 +435,28 @@ class Zeit extends Posten
             "itemId" => $itemId,
         ]);
 
-        /* erweiterte Zeiterfassung */
-        $zeiterfassung = json_decode(Tools::get("times"), true);
-        if (count($zeiterfassung) != 0) {
-            $query = "DELETE FROM zeiterfassung WHERE id_zeit = :itemId";
-            DBAccess::deleteQuery($query, ["itemId" => $itemId]);
-            self::erweiterteZeiterfassung($zeiterfassung, $itemId);
+        /*
+         * erweiterte Zeiterfassung: the edit form loads the existing entries and sends the complete
+         * list back, so the stored entries are replaced by it (an empty list removes them all).
+         * zeiterfassung.id_zeit refers to zeit.Nummer (see add()), not to the posten number.
+         */
+        $zeiterfassung = json_decode((string) Tools::get("times"), true);
+        $time = DBAccess::selectQuery("SELECT Nummer FROM zeit WHERE Postennummer = :itemId", ["itemId" => $itemId]);
+        if (is_array($zeiterfassung) && !empty($time)) {
+            $timeId = (int) $time[0]["Nummer"];
+            DBAccess::deleteQuery("DELETE FROM zeiterfassung WHERE id_zeit = :timeId", ["timeId" => $timeId]);
+            if (count($zeiterfassung) != 0) {
+                self::erweiterteZeiterfassung($zeiterfassung, $timeId);
+            }
         }
+    }
+
+    public static function update(): void
+    {
+        $orderId = (int) Tools::get("id");
+        $itemId = (int) Tools::get("itemId");
+
+        self::writeUpdate($itemId);
 
         if ($orderId == 0) {
             return;
@@ -413,51 +470,11 @@ class Zeit extends Posten
             return;
         }
 
-        $item = [];
-        $item["position"] = $data->getPosition();
-        $item["price"] = $data->bekommeEinzelPreis();
-        $item["totalPrice"] = $data->bekommePreis();
-        $item["quantity"] = $data->bekommeErweiterteZeiterfassungTabelle();
-
-        $data = $data->fillToArray([]);
-        $item["id"] = $data["Postennummer"];
-        $item["name"] = $data["Bezeichnung"];
-        $item["description"] = $data["Beschreibung"];
-        $item["price"] = $data["Preis"];
-        $item["unit"] = $data["MEH"];
-        $item["totalPrice"] = $data["Gesamtpreis"];
-        $item["purchasePrice"] = $data["Einkaufspreis"];
-
+        /* same shape as the items list (incl. type and extraData), so the row stays editable/deletable */
         JSONResponseHandler::sendResponse([
             "status" => "success",
             "price" => $price,
-            "data" => $item,
-        ]);
-    }
-
-    public static function delete(): void
-    {
-        $idItem = (int) Tools::get("itemId");
-        parent::delete();
-
-        $query = "SELECT Nummer AS id FROM zeit WHERE Postennummer = :idItem;";
-        $data = DBAccess::selectQuery($query, [
-            "idItem" => $idItem,
-        ]);
-
-        if (empty($data)) {
-            return;
-        }
-
-        $idTime = (int) $data[0]["id"];
-        $query = "DELETE FROM zeiterfassung WHERE id_zeit = :idTime;";
-        DBAccess::deleteQuery($query, [
-            "idTime" => $idTime,
-        ]);
-
-        $query = "DELETE FROM zeit WHERE Postennummer = :idItem;";
-        DBAccess::deleteQuery($query, [
-            "idItem" => $idItem,
+            "data" => Posten::formatItemsForTable([$data])[0],
         ]);
     }
 }

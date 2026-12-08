@@ -2,15 +2,17 @@
 
 namespace Src\Classes\Pdf\TransactionPdf;
 
+use Src\Classes\Pdf\PDFTexts;
 use Src\Classes\Project\CompanyProfile;
+use Src\Classes\Project\Config;
 use Src\Classes\Project\Invoice;
 use Src\Classes\Project\InvoiceLayout;
 use Src\Classes\Project\InvoiceNumberTracker;
+use Src\Classes\Project\Settings;
 
 class InvoicePDF extends TransactionPDF
 {
     private Invoice $invoice;
-    //private int $invoiceId;
     protected string $type = "invoice";
 
     public function __construct(int $invoiceId, int $orderId)
@@ -19,7 +21,6 @@ class InvoicePDF extends TransactionPDF
         $this->fileName = "Rechnung_" . $invoiceId;
         $this->invoice = new Invoice($invoiceId, $orderId);
 
-        //$this->invoiceId = $invoiceId;
         $this->addressId = $this->invoice->getAddressId();
         $this->contactId = $this->invoice->getContactId();
     }
@@ -28,7 +29,7 @@ class InvoicePDF extends TransactionPDF
     {
         parent::generate();
 
-        $this->SetTitle("Rechnung für " . $this->customer->getFirmenname() . " " . $this->customer->getName());
+        $this->SetTitle($this->getTitle());
         $this->SetSubject("Rechnung");
         $this->SetKeywords("Rechnung");
 
@@ -56,12 +57,14 @@ class InvoicePDF extends TransactionPDF
         /* Code für Zwischensumme und Rechnungssumme */
         $summe = $this->order->calcOrderSum();
         $zwischensumme = number_format($summe, 2, ',', '') . ' €';
-        $mwst = number_format($summe * 0.19, 2, ',', '') . ' €';
-        $rechnungssumme = number_format($summe * 1.19, 2, ',', '') . ' €';
+        $vatRaw = Settings::get('invoice.vatRate');
+        $rate = is_numeric($vatRaw) ? (float) $vatRaw / 100.0 : 0.19; // default to 19% if setting is invalid
+        $mwst = number_format($summe * $rate, 2, ',', '') . ' €';
+        $rechnungssumme = number_format($summe * (1 + $rate), 2, ',', '') . ' €';
 
         $this->ln();
         $this->Cell(85, 10, "");
-        $this->SetFont("helvetica", "B", 12);
+        $this->SetFont("helvetica", "B", size: 12);
         $this->Cell(60, 10, 'Zwischensumme:', 'T');
         $this->SetFont("helvetica", "", 12);
         $this->Cell(20, 10, $zwischensumme, 'T', 0, 'R');
@@ -69,7 +72,8 @@ class InvoicePDF extends TransactionPDF
         $this->ln();
         $this->Cell(85, 10, "");
         $this->SetFont("helvetica", "B", 12);
-        $this->Cell(60, 10, '19% MwSt.:', 'B');
+        $label = ($rate === 0.0) ? 'MwSt. 0%:' : sprintf('%.0f%% MwSt.:', $rate * 100);
+        $this->Cell(60, 10, $label, 'B');
         $this->SetFont("helvetica", "", 12);
         $this->Cell(20, 10, $mwst, 'B', 0, 'R');
 
@@ -86,20 +90,27 @@ class InvoicePDF extends TransactionPDF
         $this->Cell(60, 10, '', 'T');
         $this->Cell(20, 10, '', 'T');
 
-        /* Code für "Zahlbar sofort ohne weitere Abzüge" */
-        $this->ln();
-        $this->setCellMargins(0, 0, 0, 0);
-        $this->SetFont("helvetica", "", 10);
-        $this->Cell(160, 10, "Zahlbar sofort ohne weitere Abzüge.");
+        /* Zahlungsbedingungen und ggf. Kleinunternehmer-Hinweis, Wortlaut über pdf_texts editierbar */
+        foreach (PDFTexts::get("invoice_payment_terms") as $text) {
+            $this->ln();
+            $this->setCellMargins(0, 0, 0, 0);
+            $this->SetFont("helvetica", "", 10);
+            $this->Cell(160, 10, $text);
+        }
+
+        if ($rate === 0.0) {
+            foreach (PDFTexts::get("invoice_small_business_notice") as $text) {
+                $this->ln();
+                $this->setCellMargins(0, 0, 0, 0);
+                $this->SetFont("helvetica", "", 10);
+                $this->Cell(160, 10, $text);
+            }
+        }
     }
 
     private function addTableHeader(int $y = 69): void
     {
-        $invoiceNumber = $this->invoice->getNumber();
-        if ($invoiceNumber == 0) {
-            $invoiceNumber = InvoiceNumberTracker::peekNextInvoiceNumber();
-        }
-        $invoiceNumber = (string) $invoiceNumber;
+        $invoiceNumber = (string) $this->getInvoiceNumber();
 
         $this->SetFont("helvetica", "", 12);
         $this->setXY(125, $y);
@@ -118,22 +129,14 @@ class InvoicePDF extends TransactionPDF
         $this->Cell(30, 10, "Seite:");
         $this->Cell(30, 10, $this->getAliasRightShift() . $this->PageNo() . ' von ' . $this->getAliasNbPages(), 0, 0, 'R');
 
-        $this->setXY(20, $y + 45);
-        $this->SetFont("helvetica", "B", 12);
-        $this->Cell(15, 10, 'Pos.', 'B');
-        $this->Cell(20, 10, 'Menge', 'B');
-        $this->Cell(20, 10, 'MEH', 'B');
-        $this->Cell(70, 10, 'Bezeichnung', 'B');
-        $this->Cell(20, 10, 'E-Preis', 'B');
-        $this->Cell(20, 10, 'G-Preis', 'B');
-        $this->SetFont("helvetica", "", 12);
+        $this->renderItemsTableHeader($y + 45);
     }
 
     private function addInvoiceItems(): void
     {
-        /* iterates over all posten and adds lines */
+        /* iterates over all positions and adds lines */
         $lineheight = 10;
-        $posten = $this->invoice->loadPostenFromAuftrag();
+        $positions = $this->invoice->loadPostenFromAuftrag();
         $offset = 124;
         $this->setXY(20, $offset);
         $count = 1;
@@ -148,38 +151,9 @@ class InvoicePDF extends TransactionPDF
             $addToOffset = 0;
 
             if ($type == "item") {
-                $p = array_find($posten, fn($p) => $p->getPostennummer() == $id);
-                $this->Cell(15, $lineheight, (string) $count);
-                $this->Cell(20, $lineheight, $p->getQuantityFormatted());
-                $this->Cell(20, $lineheight, $p->getEinheit());
-
-                $height = $this->getStringHeight(70, $p->getDescription());
-                $addToOffset = $lineheight;
-
-                $descriptionWidth = 70;
-                if ($p->getOhneBerechnung() == true) {
-                    $descriptionWidth = 50;
-                }
-
-                if ($height >= $lineheight) {
-                    $this->MultiCell($descriptionWidth, $lineheight, $p->getDescription(), '', 'L', false, 0, null, null, true, 0, false, true, 0, 'B', false);
-                    $addToOffset = ceil($height);
-                } else {
-                    $this->Cell($descriptionWidth, $lineheight, $p->getDescription());
-                }
-
-                if ($p->getOhneBerechnung() == true) {
-                    $this->SetFont("helvetica", "", 6);
-                    $this->Cell(20, $lineheight, "Ohne Berechnung");
-                    $this->SetFont("helvetica", "", 12);
-                }
-
-                $this->Cell(20, $lineheight, $p->bekommeEinzelPreis_formatted());
-                $this->Cell(20, $lineheight, $p->bekommePreis_formatted(), 0, 0, 'R');
-
+                $p = array_find($positions, fn($p) => $p->getPostennummer() == $id);
+                $addToOffset = $this->renderItemRow($p, $count);
                 $offset += $addToOffset;
-                $this->ln($addToOffset);
-
                 $count++;
             } else if ($type == "text") {
                 $this->Cell(55, $lineheight, "");
@@ -222,9 +196,32 @@ class InvoicePDF extends TransactionPDF
         }
     }
 
+    /* TODO: rethink this structure, should invoiceNumber not be fixed per invoice? */
     public function saveOutput(int $invoiceNumber = 0): void
     {
         $this->fileName = "Rechnung_$invoiceNumber";
         parent::saveOutput();
+    }
+
+    public function getTitle(): string
+    {
+        return "Rechnung " . $this->getInvoiceNumber() . " für " . $this->customer->getFirmenname() . " " . $this->customer->getName();
+    }
+
+    /* TODO: rethink this structure, should invoiceNumber not be fixed per invoice? */
+    public function getOutputPath(int $invoiceNumber = 0): string
+    {
+        $fileName = "Rechnung_$invoiceNumber";
+        return Config::get("paths.generatedDir") . $fileName . ".pdf";
+    }
+
+    private function getInvoiceNumber(): int
+    {
+        $invoiceNumber = $this->invoice->getNumber();
+        if ($invoiceNumber == 0) {
+            $invoiceNumber = InvoiceNumberTracker::peekNextInvoiceNumber();
+        }
+
+        return $invoiceNumber;
     }
 }

@@ -1,4 +1,4 @@
-FROM composer:2.9.3 AS composer
+FROM composer:2.10.3 AS composer
 
 WORKDIR /var/www/html
 
@@ -20,7 +20,7 @@ RUN composer install \
     && rm -rf vendor/*/example \
     && rm -rf vendor/*/examples
 
-FROM node:25-alpine3.22 AS frontend-builder
+FROM node:26.12-alpine3.24 AS frontend-builder
 
 WORKDIR /app
 
@@ -49,7 +49,7 @@ COPY public/res/css/fonts ./public/res/css/fonts
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]
 
-FROM php:8.5.1-fpm-alpine AS php-base
+FROM php:8.5.12-fpm-alpine AS php-base
 
 RUN echo "upload_max_filesize=100M" > /usr/local/etc/php/conf.d/uploads.ini \
  && echo "post_max_size=100M" >> /usr/local/etc/php/conf.d/uploads.ini
@@ -76,6 +76,8 @@ COPY public/pages ./public/pages
 COPY public/views ./public/views
 COPY --from=composer /var/www/html/vendor ./vendor
 COPY --from=frontend-builder /app/public/res/assets/.vite/manifest.json ./public/res/assets/.vite/manifest.json
+# Lucide-Icondaten für Icon::get(), beim Build frisch erzeugt (siehe .config/scripts/generate-icons.mjs)
+COPY --from=frontend-builder /app/src/Classes/Project/icons.json ./src/Classes/Project/icons.json
 COPY database/Migrations ./database/Migrations
 COPY console ./console
 COPY .config/crontab /etc/crontabs/root

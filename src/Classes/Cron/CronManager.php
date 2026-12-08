@@ -15,7 +15,7 @@ class CronManager
     protected static function scheduleTasks(Schedule $schedule): void
     {
         $schedule->runEveryDay([\Src\Classes\Cron\Tasks\CleanLogins::class, "handle"]);
-        $schedule->runEveryMinute([\Src\Classes\Cron\Tasks\UpdatePrestashop::class, "handle"]);
+        $schedule->runEveryDay([\Src\Classes\Cron\Tasks\ExpireOffers::class, "handle"]);
     }
 
     protected static function execute(Schedule $schedule): void

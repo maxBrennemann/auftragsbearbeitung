@@ -20,7 +20,6 @@ class Kunde
     private string $ort = "";
     private string $email = "";
     private string $invoiceEmail = "";
-    private bool $autoSendInvoice = false;
     private string $telefonFestnetz = "";
     private string $telefonMobil = "";
     private string $website = "";
@@ -55,7 +54,6 @@ class Kunde
         $this->ort = $data["ort"] ?? "";
         $this->email = $data["Email"] ?? "";
         $this->invoiceEmail = $data["invoice_email"] ?? "";
-        $this->autoSendInvoice = $data["auto_send_mail"] == "1";
         $this->telefonFestnetz = $data["TelefonFestnetz"] ?? "";
         $this->telefonMobil = $data["TelefonMobil"] ?? "";
         $this->website = $data["Website"] ?? "";
@@ -172,11 +170,6 @@ class Kunde
     public function getInvoiceEmail(): string
     {
         return $this->invoiceEmail;
-    }
-
-    public function getAutoSendInvoice(): bool
-    {
-        return $this->autoSendInvoice;
     }
 
     public function getWebsite(): string
@@ -373,6 +366,30 @@ class Kunde
         return $customers;
     }
 
+    /**
+     * @return string[]
+     */
+    public static function getContacts(int $customerId): array
+    {
+        $contacts = DBAccess::selectQuery("SELECT Nummer AS id, Vorname AS firstName, Nachname AS lastName, Email AS email
+			FROM ansprechpartner
+			WHERE Kundennummer = :kdnr", [
+            "kdnr" => $customerId,
+        ]);
+        $formattedContacts = [];
+
+        foreach ($contacts as $contact) {
+            $id = (int) $contact["id"];
+            $formattedContacts[$id] = $contact["firstName"] . " " . $contact["lastName"];
+
+            if (!empty($contact["email"])) {
+                $formattedContacts[$id] .= ", " . $contact["email"];
+            }
+        }
+
+        return $formattedContacts;
+    }
+
     public static function getColors(): void
     {
         $query = "SELECT Auftragsnummer as id_order, color_name, hex_value, short_name, producer
@@ -388,9 +405,21 @@ class Kunde
         JSONResponseHandler::sendResponse($data);
     }
 
-    public static function delete(): never
+    public static function delete(): void
     {
-        JSONResponseHandler::throwError(501, "not implemented");
+        $query = "SELECT Auftragsnummer FROM auftrag WHERE Kundennummer = :kdnr";
+        $orders = DBAccess::selectQuery($query, [
+            "kdnr" => (int) Tools::get("id"),
+        ]);
+
+        if (empty($orders)) {
+            DBAccess::updateQuery("DELETE FROM kunde WHERE Kundennummer = :kdnr", [
+                "kdnr" => (int) Tools::get("id"),
+            ]);
+            JSONResponseHandler::returnOK();
+        } else {
+            JSONResponseHandler::throwError(400, "customer has orders");
+        }
     }
 
     public static function setNote(): void

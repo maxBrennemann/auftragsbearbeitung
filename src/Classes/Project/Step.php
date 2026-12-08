@@ -10,81 +10,96 @@ use Src\Classes\Notification\NotificationType;
 
 class Step
 {
-    /* private $assignedTo = null;
-    private $bezeichnung = null;
-    private $datum = null;
-    private $priority = null;
-    private $istErledigt = null;
-    private $auftragsnummer = null;
-    private $schrittnummer = null; */
-
-    public function __construct(/*$auftragsnummer, $schrittnummer, $bezeichnung, $datum, $priority, $istErledigt*/)
+    public static function insertStep(string $name, string $date, int $priority, int $orderId, int $hidden, int $assignedTo): int
     {
-        /* $this->auftragsnummer = $auftragsnummer;
-        $this->bezeichnung = $bezeichnung;
-        $this->schrittnummer = $schrittnummer;
-        $this->datum = $datum;
-        $this->priority = $priority;
-        $this->istErledigt = $istErledigt; */
-    }
-
-    public function bearbeiten(): void {}
-
-    public function erledigen(): void {}
-
-    /**
-     * @param array<string, mixed> $data
-     * @return int
-     */
-    public static function insertStep(array $data): int
-    {
-        if ($data['Datum'] == null) {
-            $data['Datum'] = "0000-00-00";
+        if ($date == null) {
+            $date = "0000-00-00";
         }
 
         $postennummer = (int) DBAccess::insertQuery("INSERT INTO `schritte` (`Auftragsnummer`, `assignedTo`, `Bezeichnung`, `Datum`, `Priority`, `istErledigt`) VALUES (:auftragsnummer, :assignedTo, :bezeichnung, :datum, :priority, :status)", [
-            "auftragsnummer" => $data["Auftragsnummer"],
-            "assignedTo" => $data["assignedTo"] ?? 0,
-            "bezeichnung" => $data["Bezeichnung"],
-            "datum" => $data["Datum"],
-            "priority" => $data["Priority"],
-            "status" => $data["hide"],
+            "auftragsnummer" => $orderId,
+            "assignedTo" => $assignedTo,
+            "bezeichnung" => $name,
+            "datum" => $date,
+            "priority" => $priority,
+            "status" => $hidden,
         ]);
 
-        OrderHistory::add($data["Auftragsnummer"], $postennummer, OrderHistory::TYPE_STEP, OrderHistory::STATE_ADDED, $data['Bezeichnung']);
+        OrderHistory::add($orderId, $postennummer, OrderHistory::TYPE_STEP, OrderHistory::STATE_ADDED, $name);
 
         return $postennummer;
     }
 
     public static function insertStepAjax(): void
     {
-        $data = [];
-        $data["Bezeichnung"] = Tools::get("name");
-        $data["Datum"] = Tools::get("date");
-        $data["Priority"] = Tools::get("priority");
-        $data["Auftragsnummer"] = Tools::get("orderId");
-        $data["hide"] = Tools::get("hide") == "true" ? 1 : 0;
-        $data["assignedTo"] = (int) Tools::get("assignedTo");
+        $name = Tools::get("name");
+        $date = Tools::get("date");
+        $priority = Tools::get("priority");
+        $orderId = Tools::get("orderId");
+        $hidden = Tools::get("hide") == "true" ? 1 : 0;
+        $assigendTo = (int) Tools::get("assignedTo");
 
-        $postenNummer = Step::insertStep($data);
+        $postenNummer = Step::insertStep($name, $date, $priority, $orderId, $hidden, $assigendTo);
 
-        if ($data["assignedTo"] != 0) {
-            NotificationManager::addNotification($data["assignedTo"], NotificationType::TYPE_STEP, Tools::get("name"), $postenNummer);
+        if ($assigendTo != 0) {
+            NotificationManager::addNotification($assigendTo, NotificationType::TYPE_STEP, $name, $postenNummer);
         }
 
-        JSONResponseHandler::sendResponse([]);
+        JSONResponseHandler::sendResponse([
+            "stepId" => $postenNummer,
+            "priority" => Priority::getPriorityLevel($priority),
+        ]);
     }
 
     /**
-     * @param array<string, mixed> $data
-     * @return void
+     * Markiert einen Schritt als erledigt.
+     * Achtung: istErledigt = 1 bedeutet "noch zu erledigen", 0 bedeutet "erledigt".
      */
-    public static function updateStep(array $data): void
+    public static function updateStep(): void
     {
-        OrderHistory::add($data["orderId"], $data["postennummer"], OrderHistory::TYPE_STEP, OrderHistory::STATE_FINISHED);
+        $stepId = (int) Tools::get("id");
+
+        $step = DBAccess::selectQuery("SELECT Auftragsnummer, istErledigt FROM schritte WHERE Schrittnummer = :id", [
+            "id" => $stepId,
+        ]);
+
+        if (empty($step)) {
+            JSONResponseHandler::returnNotFound("step not found");
+        }
+
+        if ((int) $step[0]["istErledigt"] === 1) {
+            DBAccess::updateQuery("UPDATE schritte SET istErledigt = 0, finishingDate = :date WHERE Schrittnummer = :id", [
+                "id" => $stepId,
+                "date" => date("Y-m-d"),
+            ]);
+
+            OrderHistory::add((int) $step[0]["Auftragsnummer"], $stepId, OrderHistory::TYPE_STEP, OrderHistory::STATE_FINISHED);
+        }
+
+        NotificationManager::resolveStepNotifications($stepId);
+
+        JSONResponseHandler::sendResponse([
+            "status" => "success",
+        ]);
     }
 
-    public static function deleteStep(): void {}
+    public static function deleteStep(): void
+    {
+        $id = Tools::get("id");
+        $orderId = Tools::get("orderId");
+
+        $query = "DELETE FROM schritte WHERE Schrittnummer = :id";
+        DBAccess::deleteQuery($query, [
+            "id" => $id,
+        ]);
+
+        OrderHistory::add($orderId, $id, OrderHistory::TYPE_STEP, OrderHistory::STATE_DELETED);
+        NotificationManager::deleteById(NotificationType::TYPE_STEP, $id);
+
+        JSONResponseHandler::sendResponse([
+            "status" => "success",
+        ]);
+    }
 
     public static function getSteps(): void
     {

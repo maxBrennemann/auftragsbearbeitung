@@ -270,6 +270,14 @@ export const tableConfig = {
                 "label": "performance_date"
             },
             {
+                "key": "show_performance_date",
+                "label": "show_performance_date"
+            },
+            {
+                "key": "performance_date_type",
+                "label": "performance_date_type"
+            },
+            {
                 "key": "payment_date",
                 "label": "payment_date"
             },
@@ -317,124 +325,6 @@ export const tableConfig = {
             {
                 "key": "Aufschlag",
                 "label": "Aufschlag"
-            }
-        ]
-    },
-    "module_sticker_image": {
-        "primaryKey": "id_datei",
-        "columns": [
-            {
-                "key": "id_datei",
-                "label": "Dateinummer"
-            },
-            {
-                "key": "id_motiv",
-                "label": "Motivnummer"
-            },
-            {
-                "key": "image_sort",
-                "label": "Bildtyp"
-            },
-            {
-                "key": "id_product",
-                "label": "Produktnummer"
-            },
-            {
-                "key": "id_image_shop",
-                "label": "Bildnummer im Shop"
-            },
-            {
-                "key": "description",
-                "label": "Beschreibung"
-            },
-            {
-                "key": "image_order",
-                "label": "Position"
-            }
-        ]
-    },
-    "module_sticker_sticker_data": {
-        "primaryKey": "id",
-        "columns": [
-            {
-                "key": "id",
-                "label": "Nummer"
-            },
-            {
-                "key": "category",
-                "label": "Kategorie"
-            },
-            {
-                "key": "name",
-                "label": "Name"
-            },
-            {
-                "key": "is_plotted",
-                "label": "geplottet"
-            },
-            {
-                "key": "is_short_time",
-                "label": "Werbeaufkleber"
-            },
-            {
-                "key": "is_long_time",
-                "label": "Hochleistungsfolie"
-            },
-            {
-                "key": "is_walldecal",
-                "label": "Wandtattoo"
-            },
-            {
-                "key": "is_multipart",
-                "label": "Mehrteilig"
-            },
-            {
-                "key": "is_shirtcollection",
-                "label": "Textil"
-            },
-            {
-                "key": "is_colorable",
-                "label": "Einfärbbar"
-            },
-            {
-                "key": "is_customizable",
-                "label": "Personalisierbar"
-            },
-            {
-                "key": "is_for_configurator",
-                "label": "Für Konfigurator"
-            },
-            {
-                "key": "price_class",
-                "label": "Preisklasse"
-            },
-            {
-                "key": "size_summary",
-                "label": "Größen"
-            },
-            {
-                "key": "creation_date",
-                "label": "Erstelldatum"
-            },
-            {
-                "key": "directory_name",
-                "label": "Verzeichnis"
-            },
-            {
-                "key": "is_revised",
-                "label": "Überarbeitet"
-            },
-            {
-                "key": "is_marked",
-                "label": "Gemerkt"
-            },
-            {
-                "key": "additional_info",
-                "label": "Zusatzinfo"
-            },
-            {
-                "key": "additional_data",
-                "label": "Erweiterte Infos"
             }
         ]
     },
@@ -501,7 +391,7 @@ export const tableConfig = {
             },
             {
                 "key": "assignedTo",
-                "label": "allgemein"
+                "label": "Zugewiesen an"
             },
             {
                 "key": "Bezeichnung",
@@ -522,6 +412,10 @@ export const tableConfig = {
             {
                 "key": "istErledigt",
                 "label": "Status"
+            },
+            {
+                "key": "name",
+                "label": "Zugewiesen an"
             }
         ]
     },

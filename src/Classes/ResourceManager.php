@@ -7,8 +7,6 @@ use Src\Classes\Project\Events;
 use Src\Classes\Project\Settings;
 use Src\Classes\Project\CacheManager;
 use Src\Classes\Project\Config;
-use Src\Classes\Sticker\Exports\ExportFacebook;
-use Src\Classes\Sticker\Imports\ImportGoogleSearchConsole;
 use MaxBrennemann\PhpUtilities\DBAccess;
 use MaxBrennemann\PhpUtilities\Tools;
 
@@ -77,7 +75,6 @@ class ResourceManager
             case "upload":
             case "backup":
             case "img":
-            case "static":
             case "favicon.ico":
                 return "resource";
             case "api":
@@ -89,21 +86,24 @@ class ResourceManager
 
     private static function pass(): void
     {
+        /*
+         * Generated documents (invoices, credit notes, offers, reminders) and backups contain customer
+         * and business data and have predictable file names, so they are only served to logged-in users.
+         */
+        if (in_array(self::$type, ["pdfs", "backup"], true) && !SessionController::isLoggedIn()) {
+            http_response_code(401);
+            self::close();
+        }
+
         switch (self::$type) {
             case "pdfs":
             case "upload":
             case "backup":
-            case "img":
-            case "static":
                 self::handleResources();
                 self::close();
                 // no break
             case "api":
                 Ajax::handleRequests();
-                self::close();
-                // no break
-            case "favicon.ico":
-                require_once ROOT . "public/assets/favicon.php";
                 self::close();
                 // no break
             case "events":
@@ -127,14 +127,7 @@ class ResourceManager
             return;
         }
 
-        $getReason = Tools::get("getReason");
-
-        /* filters AJAX requests and delegates them to the right files */
-        if ($getReason != null) {
-            Ajax::manageRequests($getReason, self::$page);
-        } else {
-            self::showPage();
-        }
+        self::showPage();
     }
 
     private static function showPage(): void
@@ -207,12 +200,6 @@ class ResourceManager
                 break;
             case "backup":
                 self::get_backup($resource);
-                break;
-            case "static":
-                self::get_static($resource);
-                break;
-            case "img":
-                self::get_image($resource);
                 break;
             default:
                 http_response_code(404);
@@ -294,49 +281,6 @@ class ResourceManager
         }
 
         echo file_get_contents($fileName);
-    }
-
-    /**
-     * checks if the file exists, defaults either to the default favicon or
-     * if the requested image is not a favicon, to the default fallback image
-     * @return void
-     */
-    private static function get_image(string $fileName): void
-    {
-        $filePath = ROOT . "public/assets/img" . $fileName;
-        if (file_exists($filePath)) {
-            header("Content-type: " .  mime_content_type($filePath));
-        } else if ($fileName === "/favicon.png") {
-            $filePath = ROOT . "public/assets/img/default_favicon.png";
-            header("Content-type: " .  mime_content_type($filePath));
-        } else {
-            $filePath = ROOT . "public/assets/img/default_image.png";
-            header("Content-type: " .  mime_content_type($filePath));
-        }
-
-        $file = file_get_contents($filePath);
-        if ($file === false) {
-            http_response_code(404);
-            exit();
-        }
-
-        echo $file;
-    }
-
-    private static function get_static(string $file): void
-    {
-        if ($file == "facebook-product-export") {
-            header("Content-type: text/csv");
-            $filename = "exportFB_" . date("Y-m-d") . ".csv";
-            $file = file_get_contents(Link::getFilePath($filename, "csv"));
-            echo $file;
-            // TODO: check if file exists and if not, return latest file
-        } elseif ($file == "/generate-facebook") {
-            $exportFacebook = new ExportFacebook();
-            $exportFacebook->generateCSV();
-        } elseif ($file == "/import-search-console") {
-            ImportGoogleSearchConsole::import();
-        }
     }
 
     public static function getBearerToken(): ?string
