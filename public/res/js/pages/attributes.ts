@@ -5,6 +5,7 @@ import { addBindings } from "js-classes/bindings"
 import { notification } from "js-classes/notifications";
 
 import { DragSortManager } from "../classes/DragSortManager";
+import { notifyFailure } from "../classes/feedback";
 import { clearInputs } from "../global";
 
 let currentDraggedGroup = null;
@@ -98,11 +99,13 @@ function initSortAttributeValues() {
             "onOrderChange": (positions, groupEl) => {
                 ajax.put(`/api/v1/attribute/${groupEl.dataset.id}/positions`, {
                     positions: JSON.stringify(positions),
-                }).then(() => {
-                    notification("", "success");
-                }).catch((error) => {
-                    notification("", "failure", JSON.stringify(error));
-                    console.error(error);
+                }).then((r) => {
+                    /* ajax wirft nicht: ohne Prüfung meldete auch ein Fehler „Gespeichert“ */
+                    if (r.success) {
+                        notification("", "success");
+                    } else {
+                        notifyFailure(r, "Die Reihenfolge konnte nicht gespeichert werden.");
+                    }
                 });
             }
         });

@@ -4,6 +4,7 @@ import { notification } from "js-classes/notifications";
 import { Check, Trash2 } from "lucide";
 
 import { DragSortManager } from "../classes/DragSortManager";
+import { notifyFailure } from "../classes/feedback";
 import { bindToggles, createPopup, closePopupFor } from "../classes/helpers";
 import { iconHtml } from "../classes/icon";
 import { getItemsTable, initInvoiceItems } from "../classes/invoiceItems";
@@ -77,7 +78,7 @@ functionNames.click_loadOffer = (e: CustomEvent) => {
 functionNames.click_storeOffer = () => {
     ajax.put(`/api/v1/order/offer/${currentOfferId}/complete`, {}).then((r: any) => {
         if (!r.success) {
-            notification("", "failure", r.error);
+            notifyFailure(r, "Das Angebot konnte nicht abgeschlossen werden.");
             return;
         }
         window.location.href = "/angebot";
@@ -90,8 +91,8 @@ functionNames.click_sendOffer = () => {
     }
 
     ajax.post(`/api/v1/order/offer/${currentOfferId}/send`, {}).then((r: any) => {
-        if (!r.success || !r.data.success) {
-            notification("", "failure", r.error);
+        if (!r.success || !r.data?.success) {
+            notifyFailure(r, "Das Angebot konnte nicht versendet werden.");
             return;
         }
         notification("", "success");
@@ -162,7 +163,7 @@ functionNames.click_addGroup = () => {
         "title": title,
     }).then((r: any) => {
         if (!r.success || r.data?.status !== "success") {
-            notification("", "failure", r.error ?? "Die Variante konnte nicht angelegt werden");
+            notifyFailure(r, "Die Variante konnte nicht angelegt werden.");
             return;
         }
 
@@ -203,7 +204,7 @@ functionNames.write_renameGroup = (e: Event) => {
         "title": input.value,
     }).then((r: any) => {
         if (!r.success || r.data?.status !== "success") {
-            notification("", "failure", r.error ?? "Die Variante konnte nicht umbenannt werden");
+            notifyFailure(r, "Die Variante konnte nicht umbenannt werden.");
             return;
         }
         notification("", "success");
@@ -219,7 +220,7 @@ functionNames.click_deleteGroup = (e: Event) => {
 
     ajax.delete(`/api/v1/order/offer/${currentOfferId}/groups/${target.dataset.id}`).then((r: any) => {
         if (!r.success || r.data?.status !== "success") {
-            notification("", "failure", r.error ?? "Die Variante konnte nicht gelöscht werden");
+            notifyFailure(r, "Die Variante konnte nicht gelöscht werden.");
             return;
         }
         target.closest(".offerGroupList > div")?.remove();
@@ -235,7 +236,7 @@ functionNames.click_rejectOffer = () => {
 
     ajax.put(`/api/v1/order/offer/${currentOfferId}/reject`, {}).then((r: any) => {
         if (!r.success) {
-            notification("", "failure", r.error);
+            notifyFailure(r, "Das Angebot konnte nicht als abgelehnt markiert werden.");
             return;
         }
         window.location.href = "/angebot";
@@ -248,8 +249,8 @@ functionNames.write_selectAddress = (e: Event) => {
         "customerId": currentCustomerId,
         "addressId": target.value,
     }).then((r: any) => {
-        if (r.data.message !== "OK") {
-            notification("", "failure", r.data.message);
+        if (r.data?.message !== "OK") {
+            notifyFailure(r, "Die Adresse konnte nicht übernommen werden.");
             return;
         }
         notification("", "success");
@@ -263,8 +264,8 @@ functionNames.write_selectContact = (e: Event) => {
         "customerId": currentCustomerId,
         "contactId": target.value,
     }).then((r: any) => {
-        if (r.data.message !== "OK") {
-            notification("", "failure", r.data.message);
+        if (r.data?.message !== "OK") {
+            notifyFailure(r, "Der Ansprechpartner konnte nicht übernommen werden.");
             return;
         }
         notification("", "success");
@@ -278,8 +279,8 @@ functionNames.click_addText = () => {
     ajax.post(`/api/v1/order/offer/${currentOfferId}/text`, {
         "text": input.value,
     }).then((r: any) => {
-        if (r.data.status !== "success") {
-            notification("", "failure", r.data.message);
+        if (r.data?.status !== "success") {
+            notifyFailure(r, "Der Text konnte nicht hinzugefügt werden.");
             return;
         }
         notification("", "success");
@@ -342,8 +343,8 @@ functionNames.click_editText = (e: Event) => {
         ajax.put(`/api/v1/order/offer/${currentOfferId}/text/${id}`, {
             "text": newText,
         }).then((r: any) => {
-            if (r.data.status !== "success") {
-                notification("", "failure", r.data.message);
+            if (r.data?.status !== "success") {
+                notifyFailure(r, "Der Text konnte nicht gespeichert werden.");
                 return;
             }
             notification("", "success");
@@ -365,8 +366,8 @@ functionNames.click_deleteText = (e: Event) => {
 
     const id = target.dataset.id;
     ajax.delete(`/api/v1/order/offer/${currentOfferId}/text/${id}`).then((r: any) => {
-        if (r.data.status !== "success") {
-            notification("", "failure", r.data.message);
+        if (r.data?.status !== "success") {
+            notifyFailure(r, "Der Text konnte nicht gelöscht werden.");
             return;
         }
         notification("", "success");
@@ -385,9 +386,9 @@ const toggleText = (e: Event) => {
         "textId": target.dataset.id,
         "text": target.innerText,
     }).then((r: any) => {
-        if (r.data.status !== "success") {
+        if (r.data?.status !== "success") {
             target.setAttribute("aria-pressed", String(wasPressed));
-            notification("", "failure", r.data.message);
+            notifyFailure(r, "Der Text konnte nicht umgeschaltet werden.");
             return;
         }
         notification("", "success");
@@ -477,7 +478,7 @@ const saveOrder = (div: HTMLDivElement) => {
         "customerId": currentCustomerId,
     }).then((r: any) => {
         if (!r.success) {
-            notification("", "failure", r.error ?? "Die Reihenfolge konnte nicht gespeichert werden");
+            notifyFailure(r, "Die Reihenfolge konnte nicht gespeichert werden.");
             return;
         }
         notification("", "success");
@@ -563,7 +564,7 @@ functionNames.click_deleteOffer = () => {
 
     ajax.delete(`/api/v1/order/offer/${currentOfferId}`).then((r: any) => {
         if (!r.success) {
-            notification("", "failure", r.error);
+            notifyFailure(r, "Das Angebot konnte nicht gelöscht werden.");
             return;
         }
         window.location.href = "/angebot";

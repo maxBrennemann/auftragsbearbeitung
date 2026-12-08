@@ -187,8 +187,10 @@ class NotificationManager
             $id = (int) $notification["specific_id"];
 
             $link = match ($type) {
+                /* show=true: bei abgerechneten Aufträgen sonst die Abschlussansicht, in der es #stepCont nicht gibt;
+                 * bei offenen Aufträgen ändert der Parameter nichts (auftrag.php) */
                 NotificationType::TYPE_STEP, NotificationType::TYPE_STEP_UPDATE => isset($orderByStep[$id])
-                    ? "$orderLink?id={$orderByStep[$id]}#stepCont" : "",
+                    ? "$orderLink?id={$orderByStep[$id]}&show=true#stepCont" : "",
                 NotificationType::TYPE_NEW_ORDER, NotificationType::ORDER_FINISHED => $id > 0
                     ? "$orderLink?id=$id" : "",
                 NotificationType::ORDER_PAYED => isset($orderByInvoice[$id])

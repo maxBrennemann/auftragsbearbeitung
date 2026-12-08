@@ -1,17 +1,16 @@
-﻿import { addBindings, getVariable } from "js-classes/bindings"
-import { ajax } from "js-classes/ajax";
+﻿import { ajax } from "js-classes/ajax";
+import { addBindings, getVariable } from "js-classes/bindings"
 import { notification } from "js-classes/notifications";
-
-import { getItemsTable, initInvoiceItems } from "../classes/invoiceItems";
-import { initFileUploader } from "../classes/upload";
-import { initImagePreviewListener } from "../classes/imagePreview";
-import { closePopupFor, createPopup, loader } from "../classes/helpers";
 
 import { initColors } from "../auftrag/colorManager";
 import { initNotes } from "../auftrag/noteStepManager";
 import { initOrderManager } from "../auftrag/orderManager";
 import { initVehicles } from "../auftrag/vehicleManager";
-
+import { notifyFailure } from "../classes/feedback";
+import { closePopupFor, createPopup, loader } from "../classes/helpers";
+import { initImagePreviewListener } from "../classes/imagePreview";
+import { getItemsTable, initInvoiceItems } from "../classes/invoiceItems";
+import { initFileUploader } from "../classes/upload";
 import { FunctionMap } from "../types/types";
 
 import "../auftrag/calculateGas";
@@ -61,6 +60,13 @@ const initCode = async () => {
             "location": `/api/v1/order/${orderConfig.auftragsId}/add-files`,
         },
     });
+    /* neu hochgeladene Dateien sofort in der Liste zeigen (die Antwort enthält die gerenderte Liste) */
+    document.querySelector('input[data-type="order"]')?.addEventListener("fileUploaded", (e: Event) => {
+        const html = (e as CustomEvent).detail?.filesHtml;
+        if (typeof html === "string") {
+            renderOrderFiles(html);
+        }
+    });
     initOrderManager(orderConfig.auftragsId);
     initNotes(orderConfig.auftragsId);
     initVehicles(getCustomerId(), orderConfig.auftragsId);
@@ -79,10 +85,19 @@ fnNames.click_deleteOrderFile = (e: any) => {
     }
 
     ajax.delete(`/api/v1/order/${orderConfig.auftragsId}/files/${fileId}`).then((r: any) => {
-        const showFilePrev = document.getElementById("showFilePrev") as HTMLElement;
-        showFilePrev.innerHTML = r.data.files;
-        initImagePreviewListener();
+        if (!r.success) {
+            notification(r.error ?? "Die Datei konnte nicht gelöscht werden", "failure");
+            return;
+        }
+        renderOrderFiles(r.data.files);
     });
+}
+
+/* js-classes bindet pro Element: die Löschen-Buttons der neu gezeichneten Liste brauchen eine neue Bindung */
+const renderOrderFiles = (html: string): void => {
+    (document.getElementById("showFilePrev") as HTMLElement).innerHTML = html;
+    initImagePreviewListener();
+    addBindings(fnNames);
 }
 
 /* changes the contact person connected with the order */
@@ -92,10 +107,10 @@ const changeContact = (e: any) => {
     ajax.post(`/api/v1/order/${orderConfig.auftragsId}/contact-person`, {
         "idContact": value,
     }).then(r => {
-        if (r.data.status == "success") {
+        if (r.data?.status == "success") {
             notification("", "success");
         } else {
-            notification("", "failure");
+            notifyFailure(r, "Der Ansprechpartner konnte nicht geändert werden.");
         }
     });
 }
@@ -155,7 +170,7 @@ fnNames.click_setPayed = () => {
         "paymentType": paymentType,
     }).then((r: any) => {
         if (r.data?.status !== "success") {
-            notification("", "failure", r.error ?? r.data?.message ?? "Die Zahlung konnte nicht gespeichert werden");
+            notifyFailure(r, "Die Zahlung konnte nicht gespeichert werden.");
             return;
         }
 
@@ -201,7 +216,7 @@ fnNames.click_createCreditNote = () => {
         "sendMail": sendMail ? 1 : 0,
     }).then((r: any) => {
         if (!r.success || r.data?.status !== "success") {
-            notification("", "failure", r.error ?? r.data?.message ?? "Die Gutschrift konnte nicht erstellt werden");
+            notifyFailure(r, "Die Gutschrift konnte nicht erstellt werden.");
             return;
         }
 
@@ -226,7 +241,7 @@ fnNames.click_sendCreditNote = (e: any) => {
         "orderId": getOrderId(),
     }).then((r: any) => {
         if (!r.success || r.data?.status !== "success") {
-            notification("", "failure", r.error ?? r.data?.message ?? "Die Gutschrift konnte nicht versendet werden");
+            notifyFailure(r, "Die Gutschrift konnte nicht versendet werden.");
             return;
         }
         notification("", "success");
@@ -242,7 +257,7 @@ fnNames.click_setUnpaid = () => {
 
     ajax.delete(`/api/v1/invoice/${invoiceId}/paid`).then((r: any) => {
         if (r.data?.status !== "success") {
-            notification("", "failure", r.error ?? r.data?.message ?? "Der Zahlungsstand konnte nicht geändert werden");
+            notifyFailure(r, "Der Zahlungsstand konnte nicht geändert werden.");
             return;
         }
 
@@ -267,7 +282,7 @@ fnNames.click_recreateInvoice = () => {
         "orderId": getOrderId(),
     }).then((r: any) => {
         if (r.data?.status !== "success") {
-            notification("", "failure", r.error ?? r.data?.message ?? "Die Rechnung konnte nicht neu erstellt werden");
+            notifyFailure(r, "Die Rechnung konnte nicht neu erstellt werden.");
             return;
         }
 
@@ -303,7 +318,7 @@ fnNames.click_cancelInvoice = () => {
         "sendMail": sendMail ? 1 : 0,
     }).then((r: any) => {
         if (!r.success || r.data?.status !== "success") {
-            notification("", "failure", r.error ?? r.data?.message ?? "Die Rechnung konnte nicht storniert werden");
+            notifyFailure(r, "Die Rechnung konnte nicht storniert werden.");
             return;
         }
 
@@ -373,7 +388,7 @@ fnNames.click_showOrderConfirmation = () => {
         }).then((r: any) => {
             sendBtn.disabled = false;
             if (!r.success || r.data?.status !== "success") {
-                notification("", "failure", r.error ?? "Die Auftragsbestätigung konnte nicht versendet werden");
+                notifyFailure(r, "Die Auftragsbestätigung konnte nicht versendet werden.");
                 return;
             }
             notification("", "success");

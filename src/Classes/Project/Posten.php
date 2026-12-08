@@ -369,6 +369,30 @@ abstract class Posten
      * Deletes a posten of any type together with its type specific rows, closes the gap in the
      * positions and answers with the new order total, so the frontend can refresh its sum.
      */
+    /**
+     * Hängt Dateien an einen Posten (dateien_posten), z. B. Lieferantenrechnungen zum Einkaufspreis.
+     * Angezeigt werden sie in der Postentabelle über getFiles().
+     */
+    public static function addFiles(): void
+    {
+        $itemId = (int) Tools::get("itemId");
+        $item = DBAccess::selectQuery("SELECT Postennummer FROM posten WHERE Postennummer = :itemId", [
+            "itemId" => $itemId,
+        ]);
+
+        if (empty($item)) {
+            JSONResponseHandler::throwError(404, "Posten nicht gefunden");
+        }
+
+        $uploadHandler = new UploadHandler();
+        $files = $uploadHandler->uploadMultiple();
+
+        $values = array_map(fn($file) => [(int) $file["id"], $itemId], $files);
+        DBAccess::insertMultiple("INSERT INTO dateien_posten (id_file, id_posten) VALUES ", $values);
+
+        $uploadHandler->sendResponse($files);
+    }
+
     public static function delete(): void
     {
         $idItem = (int) Tools::get("itemId");

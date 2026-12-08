@@ -3,6 +3,7 @@ import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings";
 import { notification } from "js-classes/notifications";
 
+import { notifyFailure } from "../classes/feedback";
 import { loader } from "../classes/helpers";
 import { addRow, createHeader, createSumRow, createTable } from "../classes/table";
 import { FunctionMap } from "../types/types";
@@ -158,7 +159,7 @@ const addReminderActions = (row: any, table: HTMLTableElement) => {
             notification("", "success");
             createInvoiceTable();
         } else {
-            notification("", "failure", response.error ?? "Die Mahnung konnte nicht versendet werden");
+            notifyFailure(response, "Die Mahnung konnte nicht versendet werden.");
         }
     });
     actionsCell.appendChild(sendBtn);

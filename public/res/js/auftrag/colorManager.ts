@@ -4,6 +4,7 @@ import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings";
 import { notification } from "js-classes/notifications";
 
+import { notifyFailure } from "../classes/feedback";
 import { closePopupFor, createPopup } from "../classes/helpers";
 
 var id: number;
@@ -61,7 +62,7 @@ fnNames.click_removeColor = e => {
     const colorId = e.currentTarget.dataset.colorId;
     ajax.delete(`/api/v1/order/${id}/colors/${colorId}`).then((r: any) => {
         if (!r.success) {
-            notification("", "failure", r.error ?? "Die Farbe konnte nicht entfernt werden");
+            notifyFailure(r, "Die Farbe konnte nicht entfernt werden.");
             return;
         }
         renderOrderColors(r.data.colors);
@@ -132,7 +133,7 @@ function addSelectedColors() {
         "colors": JSON.stringify(addToOrderColors),
     }).then((r: any) => {
         if (!r.success) {
-            notification("", "failure", r.error ?? "Die Farben konnten nicht übernommen werden");
+            notifyFailure(r, "Die Farben konnten nicht übernommen werden.");
             return;
         }
         renderOrderColors(r.data.colors);
@@ -160,7 +161,7 @@ function sendColor() {
         "producer": data[2],
     }).then((r: any) => {
         if (!r.success) {
-            notification("", "failure", r.error ?? "Die Farbe konnte nicht angelegt werden");
+            notifyFailure(r, "Die Farbe konnte nicht angelegt werden.");
             return;
         }
         renderOrderColors(r.data.colors);

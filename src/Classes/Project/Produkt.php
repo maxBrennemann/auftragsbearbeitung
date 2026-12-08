@@ -285,5 +285,6 @@ class Produkt
         }
 
         DBAccess::insertMultiple($query, $values);
+        $uploadHandler->sendResponse($files);
     }
 }

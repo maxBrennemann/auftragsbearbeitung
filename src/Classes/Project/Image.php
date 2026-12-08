@@ -75,13 +75,13 @@ class Image
         $fileData = $uploadHandler->uploadMultiple();
 
         if (count($fileData) == 0) {
-            JSONResponseHandler::throwError(422, "unsupported file type");
+            $uploadHandler->sendResponse([]);
         }
 
         $logoId = (int) $fileData[0]["id"];
         Settings::set("company.logoId", $logoId);
 
-        JSONResponseHandler::sendResponse([
+        $uploadHandler->sendResponse($fileData, [
             "logoId" => $fileData[0]["id"],
             "file" => Link::getResourcesShortLink($fileData[0]["saved_name"], "upload"),
         ]);
@@ -89,37 +89,31 @@ class Image
 
     public static function addFavicon(): void
     {
+        /* nur Formate, die GD unten auch verarbeiten kann; ICO/SVG wurden früher angenommen und scheiterten danach */
         $uploadHandler = new UploadHandler("default", [
             "image/png",
             "image/jpg",
             "image/jpeg",
-            "image/x-icon",
-            "image/svg+xml",
+            "image/webp",
         ], 25000000, 1);
         $fileData = $uploadHandler->uploadMultiple();
 
         if (count($fileData) == 0) {
-            JSONResponseHandler::throwError(422, "unsupported file type");
+            $uploadHandler->sendResponse([]);
         }
 
         $uploadedFile = Config::get("paths.uploadDir.default") . $fileData[0]["storage_path"];
         $targetDir = ROOT . "public/assets/img/";
 
-        $info = getimagesize($uploadedFile);
-        $mime = $info["mime"] ?? "";
+        $src = match ($fileData[0]["mime_type"]) {
+            "image/jpeg", "image/jpg" => imagecreatefromjpeg($uploadedFile),
+            "image/png" => imagecreatefrompng($uploadedFile),
+            "image/webp" => imagecreatefromwebp($uploadedFile),
+            default => false,
+        };
 
-        switch ($mime) {
-            case 'image/jpeg':
-                $src = imagecreatefromjpeg($uploadedFile);
-                break;
-            case 'image/png':
-                $src = imagecreatefrompng($uploadedFile);
-                break;
-            case 'image/webp':
-                $src = imagecreatefromwebp($uploadedFile);
-                break;
-            default:
-                JSONResponseHandler::throwError(422, "Unsupported image format for GD");
+        if ($src === false) {
+            JSONResponseHandler::throwError(422, "Das Bild konnte nicht gelesen werden.");
         }
 
         $process = function ($src, $size, $destPath) {
@@ -133,26 +127,21 @@ class Image
 
             imagecopyresampled($new, $src, 0, 0, 0, 0, $size, $size, $width, $height);
             imagepng($new, $destPath, 9);
-            imagedestroy($new);
+            /* kein imagedestroy(): seit PHP 8.0 ohne Wirkung, seit 8.5 veraltet (Warnung landete sonst in der JSON-Antwort) */
         };
 
         try {
             $process($src, 32,  $targetDir . "favicon.png");
             $process($src, 32,  $targetDir . "favicon.ico");
             $process($src, 180, $targetDir . "apple-touch-icon.png");
-
-            if ($src == false) {
-                JSONResponseHandler::throwError(500, "Failed to process image with GD");
-            }
-
-            imagedestroy($src);
-
-            JSONResponseHandler::sendResponse([
-                "Favicons updated via GD",
-            ]);
-        } catch (\Exception $e) {
-            JSONResponseHandler::throwError(500, "GD Processing failed");
+        } catch (\Throwable $e) {
+            JSONResponseHandler::throwError(500, "Das Favicon konnte nicht erzeugt werden.");
         }
+
+        /* „file“ zeigt die Einstellungsseite als neue Vorschau an */
+        $uploadHandler->sendResponse($fileData, [
+            "file" => Link::getResourcesShortLink("favicon.png", "img") . "?" . time(),
+        ]);
     }
 
     public static function deleteLogo(): void

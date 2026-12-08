@@ -3,6 +3,7 @@ import { addBindings } from "js-classes/bindings";
 import { notification } from "js-classes/notifications";
 import { Check } from "lucide";
 
+import { notifyFailure } from "../classes/feedback";
 import { createPopup, loader } from "../classes/helpers";
 import { iconHtml } from "../classes/icon";
 import { renderTable } from "../classes/table";
@@ -80,7 +81,7 @@ fnNames.click_adjustLinks = async (e: Event) => {
         if (result.data?.status === "success") {
             window.location.reload();
         } else {
-            notification("", "failure", "Die Auswahl konnte nicht gespeichert werden.");
+            notifyFailure(result, "Die Auswahl konnte nicht gespeichert werden.");
         }
     });
     optionsContainer.appendChild(btnSave);

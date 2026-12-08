@@ -1,9 +1,10 @@
 import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings"
-import { notification } from "js-classes/notifications";
+import { notification, notificationLoader, notificationReplace } from "js-classes/notifications";
 import { Check } from "lucide";
 
 import { DragSortManager } from "../classes/DragSortManager";
+import { errorText, escapeHtml, notifyFailure } from "../classes/feedback";
 import { createPopup, closePopupFor } from "../classes/helpers";
 import { iconHtml } from "../classes/icon";
 import { FunctionMap } from "../types/types";
@@ -46,8 +47,8 @@ functionNames.click_addText = () => {
     ajax.post(`/api/v1/invoice/${config.invoiceId}/text`, {
         "text": (document.getElementById("newText") as HTMLInputElement).value,
     }).then((r: any) => {
-        if (r.data.status !== "success") {
-            notification("", "failure", r.data.message);
+        if (r.data?.status !== "success") {
+            notifyFailure(r, "Der Text konnte nicht hinzugefügt werden.");
             return;
         }
         notification("", "success");
@@ -113,8 +114,8 @@ functionNames.click_editText = (e: Event) => {
         ajax.put(`/api/v1/invoice/${config.invoiceId}/text/${id}`, {
             "text": newText,
         }).then((r: any) => {
-            if (r.data.status !== "success") {
-                notification("", "failure", r.data.message);
+            if (r.data?.status !== "success") {
+                notifyFailure(r, "Der Text konnte nicht gespeichert werden.");
                 return;
             }
             notification("", "success");
@@ -136,8 +137,8 @@ functionNames.click_deleteText = (e: Event) => {
 
     const id = target.dataset.id;
     ajax.delete(`/api/v1/invoice/${config.invoiceId}/text/${id}`).then((r: any) => {
-        if (r.data.status !== "success") {
-            notification("", "failure", r.data.message);
+        if (r.data?.status !== "success") {
+            notifyFailure(r, "Der Text konnte nicht gelöscht werden.");
             return;
         }
         notification("", "success");
@@ -156,9 +157,9 @@ const toggleText = (e: Event) => {
         "textId": target.dataset.id,
         "text": target.innerText,
     }).then((r: any) => {
-        if (r.data.status !== "success") {
+        if (r.data?.status !== "success") {
             target.setAttribute("aria-pressed", String(wasPressed));
-            notification("", "failure", r.data.message);
+            notifyFailure(r, "Der Text konnte nicht umgeschaltet werden.");
             return;
         }
         notification("", "success");
@@ -180,8 +181,8 @@ functionNames.write_invoiceDate = (e: Event) => {
     ajax.post(`/api/v1/invoice/${config.invoiceId}/invoice-date`, {
         "date": date,
     }).then((r: any) => {
-        if (r.data.status !== "success") {
-            notification("", "failure", r.data.message);
+        if (r.data?.status !== "success") {
+            notifyFailure(r, "Das Rechnungsdatum konnte nicht gespeichert werden.");
             return;
         }
         notification("", "success");
@@ -209,8 +210,8 @@ const writePerformanceDate = (value: string, type: "date" | "week") => {
         "date": value,
         "type": type,
     }).then((r: any) => {
-        if (r.data.status !== "success") {
-            notification("", "failure", r.data.message);
+        if (r.data?.status !== "success") {
+            notifyFailure(r, "Das Leistungsdatum konnte nicht gespeichert werden.");
             return;
         }
         notification("", "success");
@@ -224,8 +225,8 @@ functionNames.write_togglePerformanceDateVisibility = (e: Event) => {
     ajax.post(`/api/v1/invoice/${config.invoiceId}/service-date/visibility`, {
         "show": element.checked ? "1" : "0",
     }).then((r: any) => {
-        if (r.data.status !== "success") {
-            notification("", "failure", r.data.message);
+        if (r.data?.status !== "success") {
+            notifyFailure(r, "Die Einstellung konnte nicht gespeichert werden.");
             return;
         }
         notification("", "success");
@@ -247,16 +248,37 @@ functionNames.write_selectPerformanceDateType = (e: Event) => {
     writePerformanceDate(type === "week" ? weekInput.value : dateInput.value, type);
 }
 
-functionNames.click_completeInvoice = () => {
+/*
+ * Abschließen erzeugt die PDF und verschickt die Rechnung, das dauert einige Sekunden: Button sperren und
+ * Ladehinweis zeigen, danach zum Auftrag (zeigt den abgeschlossenen Zustand mit Rechnung und Zahlung).
+ * Früher ging es per history.go(-1) zurück; war die Seite direkt geöffnet (neuer Tab, Link aus einer
+ * Benachrichtigung), passierte dadurch gar nichts. Der Erfolgshinweis übersteht die Weiterleitung
+ * (Persistenz in js-classes, global.ts).
+ */
+functionNames.click_completeInvoice = (e: Event) => {
+    const button = e.currentTarget as HTMLButtonElement;
+    if (button.disabled) {
+        return;
+    }
+
+    const isReassign = button.dataset.reassign === "true";
+    button.disabled = true;
+    notificationLoader("completeInvoice", isReassign ? "Rechnung wird dem Auftrag zugeordnet …" : "Rechnung wird abgeschlossen …");
+
     ajax.post(`/api/v1/invoice/${config.invoiceId}/complete`, {
         "orderId": config.orderId,
     }).then((r: any) => {
         if (!r.success || r.data?.status !== "success") {
-            notification("", "failure", r.data?.message ?? "Rechnung konnte nicht abgeschlossen werden");
+            const reason = errorText(r, "Die Rechnung konnte nicht abgeschlossen werden.");
+            notificationReplace("completeInvoice", escapeHtml(reason), "failure", reason);
+            button.disabled = false;
             return;
         }
-        notification("", "success");
-        window.history.go(-1);
+
+        notificationReplace("completeInvoice", isReassign
+            ? `Rechnung Nr. ${r.data.number} ist dem Auftrag wieder zugeordnet.`
+            : `Rechnung Nr. ${r.data.number} wurde abgeschlossen.`, "success");
+        window.location.href = `/auftrag?id=${config.orderId}`;
     });
 }
 
@@ -267,8 +289,8 @@ functionNames.write_selectAddress = (e: Event) => {
     ajax.post(`/api/v1/invoice/${config.invoiceId}/address`, {
         "addressId": addressId,
     }).then((r: any) => {
-        if (r.data.message !== "OK") {
-            notification("", "failure", r.data.message);
+        if (r.data?.message !== "OK") {
+            notifyFailure(r, "Die Adresse konnte nicht übernommen werden.");
             return;
         }
         notification("", "success");
@@ -284,8 +306,8 @@ functionNames.write_selectContact = (e: Event) => {
     ajax.post(`/api/v1/invoice/${config.invoiceId}/contact`, {
         "contactId": contactId,
     }).then((r: any) => {
-        if (r.data.message !== "OK") {
-            notification("", "failure", r.data.message);
+        if (r.data?.message !== "OK") {
+            notifyFailure(r, "Der Ansprechpartner konnte nicht übernommen werden.");
             return;
         }
         notification("", "success");

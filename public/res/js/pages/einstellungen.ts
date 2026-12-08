@@ -3,6 +3,7 @@ import { addBindings } from "js-classes/bindings"
 import { notification } from "js-classes/notifications";
 import { Tag } from "lucide";
 
+import { notifyFailure } from "../classes/feedback";
 import { iconHtml } from "../classes/icon";
 import { createHeader, createTable, addRow, fetchAndRenderTable } from "../classes/table";
 import { tableConfig } from "../classes/tableconfig";
@@ -65,7 +66,7 @@ const timeTracking = () => {
 
     switchTimeTracking.addEventListener("change", () => {
         ajax.put("/api/v1/settings/global-timetracking").then(r => {
-            if (r.data.status == "success") {
+            if (r.data?.status == "success") {
                 notification("", "success");
                 const el = document.getElementById("timeTrackingContainer") as HTMLElement;
                 if (r.data.display == "false") {
@@ -76,7 +77,7 @@ const timeTracking = () => {
                     el.classList.add("inline-flex");
                 }
             } else {
-                notification("", "failure");
+                notifyFailure(r, "Die Einstellung konnte nicht gespeichert werden.");
             }
         });
     });
@@ -101,7 +102,8 @@ function addCategory() {
     const parentCategory = document.getElementById("parentCategory") as HTMLSelectElement;
 
     if (newCategory.value === "") {
-        notification("", "failure");
+        notifyFailure("Bitte einen Namen für die Kategorie angeben.");
+        newCategory.focus();
         return;
     }
 
@@ -111,8 +113,8 @@ function addCategory() {
     }).then(r => {
         clearInputs({ "id": "newCategory" });
 
-        if (r.data.status !== "success") {
-            notification("", "failure");
+        if (r.data?.status !== "success") {
+            notifyFailure(r, "Die Kategorie konnte nicht angelegt werden.");
             return;
         }
 
@@ -157,7 +159,7 @@ fnNames.click_toggleCache = () => {
     ajax.put(`/api/v1/settings/cache`, {
         "status": cacheStatusSwitch.checked,
     }).then(r => {
-        if (r.data.status == "success") {
+        if (r.data?.status == "success") {
             notification("", "success");
         }
     });
@@ -165,31 +167,47 @@ fnNames.click_toggleCache = () => {
 
 fnNames.click_deleteCache = () => {
     ajax.delete(`/api/v1/settings/cache`).then(r => {
-        if (r.data.status == "success") {
+        if (r.data?.status == "success") {
             notification("", "success");
         }
     });
 }
 
-fnNames.write_changeSetting = e => {
-    const target = e.currentTarget;
-    const value = target.value;
-    const setting = target.dataset.setting;
-
-    ajax.put(`/api/v1/settings/config/${setting}`, {
-        "value": value,
-    }).then(r => {
-        if (r.data.status == "success") {
+/* Die Felder speichern bei „change“. Klickt man nach dem Tippen direkt auf einen Link (z. B. Startseite),
+ * feuert „change“ erst beim Verlassen der Seite; eine normale Anfrage bricht der Browser dabei ab und die
+ * Änderung geht verloren. Mit keepalive läuft die Anfrage über den Seitenwechsel hinaus weiter. */
+const saveSetting = async (setting: string, value: string): Promise<void> => {
+    try {
+        const response = await fetch(`/api/v1/settings/config/${encodeURIComponent(setting)}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ "value": value }),
+            keepalive: true,
+        });
+        const json = await response.json().catch(() => null);
+        if (response.ok && json?.status === "success") {
             notification("", "success");
         } else {
-            notification("", "failure");
+            notifyFailure(json?.error ?? json?.message ?? `HTTP ${response.status}`, "Die Einstellung konnte nicht gespeichert werden.");
         }
-    });
+    } catch (err) {
+        notifyFailure(err, "Die Einstellung konnte nicht gespeichert werden.");
+    }
+}
+
+fnNames.write_changeSetting = e => {
+    const target = e.currentTarget as HTMLInputElement;
+    const setting = target.dataset.setting;
+    if (!setting) {
+        return;
+    }
+
+    saveSetting(setting, target.value);
 }
 
 fnNames.click_deleteLogo = () => {
     ajax.delete(`/api/v1/settings/logo`).then(r => {
-        if (r.data.status === "success") {
+        if (r.data?.status === "success") {
             notification("Logo entfernt", "success");
             const cont = document.getElementById("companyLogo") as HTMLElement;
             if (cont) {
@@ -203,7 +221,7 @@ fnNames.click_deleteLogo = () => {
 
 fnNames.click_deleteFavicon = () => {
     ajax.delete(`/api/v1/settings/favicon`).then(r => {
-        if (r.data.status === "success") {
+        if (r.data?.status === "success") {
             notification("Favicon zurückgesetzt", "success");
             const img = document.querySelector<HTMLImageElement>("#favicon img");
             if (img) {
@@ -223,7 +241,7 @@ fnNames.click_downloadDatabase = () => {
         downloadLink.href = r.data.url;
         downloadLink.click();
 
-        if (r.data.status == "success") {
+        if (r.data?.status == "success") {
             notification("", "success");
         }
     });
@@ -237,7 +255,7 @@ fnNames.click_downloadAllFiles = () => {
         downloadLink.href = r.data.url;
         downloadLink.click();
 
-        if (r.data.status == "success") {
+        if (r.data?.status == "success") {
             notification("", "success");
         }
     });
@@ -245,20 +263,20 @@ fnNames.click_downloadAllFiles = () => {
 
 fnNames.click_clearFiles = () => {
     ajax.post(`/api/v1/upload/clear-files`).then(r => {
-        if (r.data.status == "success") {
+        if (r.data?.status == "success") {
             notification(`${r.data.deleted_count} Dateien entfernt.`, "success",);
         } else {
-            notification("", "failure", JSON.stringify(r.data));
+            notifyFailure(r, "Die Dateien konnten nicht aufgeräumt werden.");
         }
     });
 }
 
 fnNames.click_adjustFiles = () => {
     ajax.post(`/api/v1/upload/adjust-files`).then(r => {
-        if (r.data.message == "OK") {
+        if (r.data?.message == "OK") {
             notification("", "success");
         } else {
-            notification("", "failure", JSON.stringify(r.data));
+            notifyFailure(r, "Die Dateinamen konnten nicht angepasst werden.");
         }
     });
 }
@@ -425,7 +443,7 @@ fnNames.click_sendNewInvoiceNumber = () => {
     ajax.post(`/api/v1/invoice/init-invoice-number`, {
         "invoiceNumber": invoiceNumber.value,
     }).then(r => {
-        if (r.data.message == "OK") {
+        if (r.data?.message == "OK") {
             notification("", "success");
         }
     });

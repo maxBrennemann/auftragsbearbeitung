@@ -7,6 +7,7 @@ import { getTemplate, setInpupts, clearInputs } from "../global";
 import type { FunctionMap, TableHeader, TableOptions } from "../types/types";
 
 import { DragSortManager } from "./DragSortManager";
+import { notifyFailure } from "./feedback";
 import { renderTable } from "./table";
 import { initFileUploader } from "./upload";
 
@@ -327,7 +328,7 @@ const deleteItem = (e: CustomEvent): void => {
         closePopupFor(settingsContainer);
         ajax.delete(`/api/v1/order-items/${data.type}/${data.id}`).then((r: any) => {
             if (!r.success || r.data?.status !== "success") {
-                notification("", "failure", r.error ?? r.data?.message ?? "Der Posten konnte nicht gelöscht werden");
+                notifyFailure(r, "Der Posten konnte nicht gelöscht werden.");
                 return;
             }
 
@@ -358,7 +359,7 @@ const saveItemsOrder = (ids: number[]): void => {
         "positions": JSON.stringify(ids),
     }).then((r: any) => {
         if (!r.success || r.data?.status !== "success") {
-            notification("", "failure", r.error ?? r.data?.message ?? "Die Reihenfolge konnte nicht gespeichert werden");
+            notifyFailure(r, "Die Reihenfolge konnte nicht gespeichert werden.");
         } else {
             notification("", "success");
             notifyItemsChanged();
@@ -616,7 +617,7 @@ functionNames.click_saveEdit = saveEdit;
 /* shared by add and edit, for times and services */
 const handleSaveResponse = (r: any) => {
     if (!r.success || r.data?.status !== "success") {
-        notification("", "failure", r.error ?? r.data?.message ?? "Der Posten konnte nicht gespeichert werden");
+        notifyFailure(r, "Der Posten konnte nicht gespeichert werden.");
         return;
     }
 

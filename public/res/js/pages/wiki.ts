@@ -2,6 +2,7 @@ import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings"
 import { notification } from "js-classes/notifications";
 
+import { notifyFailure } from "../classes/feedback";
 import { loader } from "../classes/helpers";
 import { FunctionMap } from "../types/types";
 
@@ -23,7 +24,7 @@ fnNames.click_addEntry = () => {
         if (r.data?.status === "success") {
             window.location.reload();
         } else {
-            notification("", "failure", r.error ?? "Der Eintrag konnte nicht gespeichert werden.");
+            notifyFailure(r, "Der Eintrag konnte nicht gespeichert werden.");
         }
     });
 }

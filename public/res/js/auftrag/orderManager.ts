@@ -2,6 +2,7 @@ import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings";
 import { notification } from "js-classes/notifications";
 
+import { notifyFailure } from "../classes/feedback";
 import { createPopup } from "../classes/helpers";
 import { FunctionMap } from "../types/types";
 
@@ -53,10 +54,10 @@ function sendDate(type: number, date: Date | string) {
         "date": date,
         "type": type,
     }).then((r: any) => {
-        if (r.data.status == "success") {
+        if (r.data?.status == "success") {
             notification("", "success");
         } else {
-            notification("", "failure");
+            notifyFailure(r, "Das Datum konnte nicht gespeichert werden.");
         }
     });
 }
@@ -89,7 +90,7 @@ fnNames.click_deleteOrder = () => {
 
 function deleteOrder() {
     ajax.delete(`/api/v1/order/${orderManagerConfig.orderId}`).then((r: any) => {
-        if (r.data.success) {
+        if (r.data?.success) {
             window.location.href = r.data.home;
         }
     });
@@ -182,11 +183,12 @@ const changeCustomerAjax = () => {
     ajax.post(`/api/v1/order/${orderManagerConfig.orderId}/change-customer`, {
         newCustomerId: orderManagerConfig.change_selectedCustomer,
     }).then((r: any) => {
-        if (r.data.message == "OK") {
+        /* ajax wirft nicht, Fehler kommen als r.success === false an (ein .catch griff hier nie) */
+        if (r.data?.message == "OK") {
             location.reload();
+        } else {
+            notifyFailure(r, "Der Kunde konnte nicht geändert werden.");
         }
-    }).catch(() => {
-        notification("", "failure");
     });
 }
 
@@ -196,10 +198,10 @@ fnNames.write_editDescription = () => {
     ajax.put(`/api/v1/order/${orderManagerConfig.orderId}/description`, {
         "text": text.value,
     }).then((r: any) => {
-        if (r.data.message == "OK") {
+        if (r.data?.message == "OK") {
             notification("", "success");
         } else {
-            notification("", "failure");
+            notifyFailure(r, "Die Beschreibung konnte nicht gespeichert werden.");
         }
     });
 }
@@ -211,10 +213,10 @@ fnNames.write_editOrderType = () => {
     ajax.post(`/api/v1/order/${orderManagerConfig.orderId}/type`, {
         "type": value,
     }).then((r: any) => {
-        if (r.data.status == "success") {
+        if (r.data?.status == "success") {
             notification("", "success");
         } else {
-            notification("", "failure");
+            notifyFailure(r, "Der Auftragstyp konnte nicht gespeichert werden.");
         }
     });
 }
@@ -226,10 +228,10 @@ fnNames.write_editTitle = () => {
     ajax.post(`/api/v1/order/${orderManagerConfig.orderId}/title`, {
         "title": value,
     }).then((r: any) => {
-        if (r.data.status == "success") {
+        if (r.data?.status == "success") {
             notification("", "success");
         } else {
-            notification("", "failure");
+            notifyFailure(r, "Die Bezeichnung konnte nicht gespeichert werden.");
         }
     });
 }
@@ -238,7 +240,7 @@ fnNames.click_archivieren = () => {
     ajax.put(`/api/v1/order/${orderManagerConfig.orderId}/archive`, {
         "status": "archive",
     }).then((r: any) => {
-        if (r.data.status == "success") {
+        if (r.data?.status == "success") {
             var div = document.createElement("div");
             var a = document.createElement("a") as HTMLAnchorElement;
             a.href = (document.getElementById("home_link") as HTMLAnchorElement).href;
@@ -253,7 +255,7 @@ fnNames.click_rearchiveOrder = () => {
     ajax.put(`/api/v1/order/${orderManagerConfig.orderId}/archive`, {
         "status": "unarchive",
     }).then((r: any) => {
-        if (r.data.status == "success") {
+        if (r.data?.status == "success") {
             window.location.reload();
         }
     });

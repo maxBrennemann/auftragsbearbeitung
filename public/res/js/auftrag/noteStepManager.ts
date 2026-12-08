@@ -2,6 +2,7 @@ import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings";
 import { notification } from "js-classes/notifications";
 
+import { notifyFailure } from "../classes/feedback";
 import { fetchAndRenderTable, addRow } from "../classes/table";
 import { tableConfig } from "../classes/tableconfig";
 import { FunctionMap, TableOptions } from "../types/types";
@@ -81,7 +82,7 @@ const deleteStep = (e: CustomEvent) => {
             notification("", "success");
             data.row.remove();
         } else {
-            notification("", "failure");
+            notifyFailure(r, "Der Schritt konnte nicht gelöscht werden.");
         }
     });
 }
@@ -96,7 +97,7 @@ const checkStep = async (e: CustomEvent) => {
 
     const r = await ajax.put(`/api/v1/notes/step/${stepNumber}`);
     if (!r.success || r.data?.status != "success") {
-        notification("", "failure");
+        notifyFailure(r, "Der Schritt konnte nicht als erledigt markiert werden.");
         return;
     }
 
@@ -169,7 +170,7 @@ function updateNote(e: any) {
         if (r.success && r.data?.status == "success") {
             notification("", "success");
         } else {
-            notification("", "failure");
+            notifyFailure(r, "Die Änderung konnte nicht gespeichert werden.");
         }
     });
 }
@@ -202,7 +203,7 @@ fnNames.click_addBearbeitungsschritt = () => {
         "assignedTo": assignedTo,
     }).then(r => {
         if (!r.success) {
-            notification("", "failure");
+            notifyFailure(r, "Der Schritt konnte nicht angelegt werden.");
             return;
         }
 
@@ -254,7 +255,7 @@ fnNames.click_sendNote = () => {
         "date": date,
     }).then(r => {
         if (!r.success) {
-            notification("", "failure");
+            notifyFailure(r, "Die Notiz konnte nicht gespeichert werden.");
             return;
         }
 
@@ -300,7 +301,7 @@ function removeNote(event: any) {
             notification("", "success");
             noteCard.remove();
         } else {
-            notification("", "failure");
+            notifyFailure(r, "Die Notiz konnte nicht gelöscht werden.");
         }
     });
 }

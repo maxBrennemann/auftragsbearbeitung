@@ -16,6 +16,23 @@ class UploadHandler
     private int $maxFileSize = 25000000;
     private int $fileUploadLimit = 0;
 
+    /** @var list<string> Gründe, warum einzelne Dateien nicht hochgeladen wurden (für die Rückmeldung) */
+    private array $errors = [];
+
+    /** lesbare Namen für die Fehlermeldung „erlaubt sind …“ */
+    private const TYPE_NAMES = [
+        "application/pdf" => "PDF",
+        "image/png" => "PNG",
+        "image/jpeg" => "JPG",
+        "image/jpg" => "JPG",
+        "image/webp" => "WebP",
+        "image/svg+xml" => "SVG",
+        "image/x-icon" => "ICO",
+        "image/vnd.microsoft.icon" => "ICO",
+        "application/msword" => "Word (DOC)",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => "Word (DOCX)",
+    ];
+
     /**
      * @param string $uploadBaseDir
      * @param string[] $allowedMimeTypes
@@ -27,8 +44,9 @@ class UploadHandler
         "image/png",
         "image/jpg",
         "image/jpeg",
-        "application/doc",
-        "application/docx"
+        /* finfo erkennt Word-Dateien unter diesen Typen; „application/doc(x)“ gibt es nicht, Word wurde dadurch immer abgelehnt */
+        "application/msword",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ], int $maxFileSize = 25000000, int $fileUploadLimit = 0)
     {
         $uploadDirectories = Config::getGroup("paths.uploadDir");
@@ -48,58 +66,124 @@ class UploadHandler
      * @param string $uploadName
      * @return list<array<string, mixed>>
      */
+    /**
+     * Lädt alle Dateien hoch, die die Prüfungen bestehen. Abgelehnte Dateien brechen den Upload der übrigen
+     * nicht ab, ihr Grund landet in getErrors().
+     *
+     * @param string $uploadName
+     * @return list<array<string, mixed>>
+     */
     public function uploadMultiple(string $uploadName = "files"): array
     {
         $results = [];
-        try {
-            $normalizedFiles = $this->normalizeFilesArray($_FILES[$uploadName]);
+        $this->errors = [];
 
-            foreach ($normalizedFiles as $file) {
-                if (
-                    $this->fileUploadLimit > 0
-                    && count($results) >= $this->fileUploadLimit
-                ) {
-                    continue;
-                }
-                $results[] = $this->handleUpload($file);
-            }
-        } catch (RuntimeException $e) {
-            Protocol::write("upload file error", $e->getMessage(), "ERROR");
+        /* bei Überschreiten von post_max_size verwirft PHP den ganzen Request, $_FILES ist dann leer */
+        if (!isset($_FILES[$uploadName]) || !is_array($_FILES[$uploadName]["name"] ?? null)) {
+            $this->errors[] = "Es ist keine Datei angekommen. Möglicherweise ist sie zu groß (höchstens " . self::formatSize($this->maxFileSize) . ").";
+            Protocol::write("upload file error", $this->errors[0], "ERROR");
             return [];
+        }
+
+        foreach ($this->normalizeFilesArray($_FILES[$uploadName]) as $file) {
+            if ($this->fileUploadLimit > 0 && count($results) >= $this->fileUploadLimit) {
+                $this->errors[] = "„{$file["name"]}“: Es kann nur " . ($this->fileUploadLimit === 1 ? "eine Datei" : "{$this->fileUploadLimit} Dateien") . " hochgeladen werden.";
+                continue;
+            }
+
+            try {
+                $results[] = $this->handleUpload($file);
+            } catch (RuntimeException $e) {
+                $this->errors[] = "„{$file["name"]}“: " . $e->getMessage();
+                Protocol::write("upload file error", $file["name"] . ": " . $e->getMessage(), "ERROR");
+            }
         }
 
         return $results;
     }
 
     /**
+     * @return list<string>
+     */
+    public function getErrors(): array
+    {
+        return $this->errors;
+    }
+
+    /**
+     * Einheitliche Antwort der Upload-Endpunkte: Fehler (422), wenn keine Datei hochgeladen wurde, sonst die
+     * Dateien und ggf. die Gründe für abgelehnte Dateien („errors“), damit die Oberfläche beides anzeigen kann.
+     *
+     * @param list<array<string, mixed>> $files
+     * @param array<string, mixed> $extra
+     */
+    public function sendResponse(array $files, array $extra = []): void
+    {
+        if (count($files) === 0) {
+            /* nicht throwError(): das schreibt nur „message“, ajax (js-classes) liest bei Fehlern aber „error“ */
+            $message = implode("\n", $this->errors) ?: "Es wurde keine Datei hochgeladen.";
+            http_response_code(422);
+            echo json_encode([
+                "error" => $message,
+                "message" => $message,
+                "errors" => $this->errors,
+            ]);
+            die();
+        }
+
+        JSONResponseHandler::sendResponse([
+            "status" => "success",
+            "files" => $files,
+            "errors" => $this->errors,
+            ...$extra,
+        ]);
+    }
+
+    private static function formatSize(int $bytes): string
+    {
+        return number_format($bytes / 1000000, 0, ",", ".") . " MB";
+    }
+
+    private function describeAllowedTypes(): string
+    {
+        $names = array_unique(array_map(fn($type) => self::TYPE_NAMES[$type] ?? $type, $this->allowedMimeTypes));
+        return implode(", ", $names);
+    }
+
+    /**
      * @param array<string, mixed> $file
-     * @throws \RuntimeException
+     * @throws \RuntimeException mit einer Meldung, die so in der Oberfläche angezeigt wird
      * @return array<string, mixed>
      */
     public function handleUpload(array $file): array
     {
+        if ($file["error"] === UPLOAD_ERR_INI_SIZE || $file["error"] === UPLOAD_ERR_FORM_SIZE) {
+            throw new RuntimeException("Die Datei ist zu groß für den Server.");
+        }
+
         if ($file["error"] !== UPLOAD_ERR_OK) {
-            throw new RuntimeException("No file uploaded or upload error.");
+            throw new RuntimeException("Die Datei wurde nicht vollständig übertragen (Fehler {$file["error"]}).");
         }
 
         if ($file["size"] > $this->maxFileSize) {
-            throw new RuntimeException("File too large.");
+            throw new RuntimeException("Die Datei ist zu groß (höchstens " . self::formatSize($this->maxFileSize) . ").");
         }
 
         $mimeType = self::detectMimeType($file["tmp_name"]);
         if (!in_array($mimeType, $this->allowedMimeTypes)) {
-            throw new RuntimeException("Unsupported file type.");
+            $detected = self::TYPE_NAMES[$mimeType] ?? ($mimeType !== "" ? $mimeType : "unbekannt");
+            throw new RuntimeException("Dateityp nicht erlaubt ({$detected}). Erlaubt: " . $this->describeAllowedTypes() . ".");
         }
 
         $hash = hash_file("sha256", $file["tmp_name"]);
         if ($hash === false) {
-            throw new RuntimeException("File not found.");
+            throw new RuntimeException("Die Datei konnte nicht gelesen werden.");
         }
         $subDir = substr($hash, 0, 2) . "/" . substr($hash, 2, 2);
         $uploadDir = $this->uploadBaseDir . "/" . $subDir;
 
         if (!is_dir($uploadDir) && !mkdir($uploadDir, 0755, true)) {
-            throw new RuntimeException("Failed to create upload directory.");
+            throw new RuntimeException("Der Upload-Ordner konnte nicht angelegt werden.");
         }
 
         $extension = strtolower(pathinfo($file["name"], PATHINFO_EXTENSION));
@@ -110,11 +194,20 @@ class UploadHandler
         $alreadyExisted = file_exists($destination);
         if (!$alreadyExisted) {
             if (!move_uploaded_file($file["tmp_name"], $destination)) {
-                throw new RuntimeException("Failed to move uploaded file.");
+                throw new RuntimeException("Die Datei konnte nicht gespeichert werden.");
             }
         }
 
-        $fileId = $this->saveToDb($safeFileName, $file["name"], $mimeType);
+        try {
+            $fileId = $this->saveToDb($safeFileName, mb_substr((string) $file["name"], 0, 255), $mimeType);
+        } catch (\Throwable $e) {
+            /* SQL-Details gehören ins Protokoll, nicht in die Oberfläche; eine gerade abgelegte Datei wieder entfernen */
+            Protocol::write("upload file error", $file["name"] . ": " . $e->getMessage(), "ERROR");
+            if (!$alreadyExisted && file_exists($destination)) {
+                unlink($destination);
+            }
+            throw new RuntimeException("Die Datei konnte nicht gespeichert werden.");
+        }
 
         return [
             "id" => $fileId,

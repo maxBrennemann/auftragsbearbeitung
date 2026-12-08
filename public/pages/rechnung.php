@@ -75,7 +75,7 @@ $pdfPreview = function (string $meta = "") use ($invoiceId, $orderId): string {
 			<h2 class="page-title">Rechnung Nr. <?= $invoiceNumber ?></h2>
 		</div>
 		<div class="flex flex-wrap gap-2">
-			<button data-binding="true" data-fun="completeInvoice" class="btn-secondary">Rechnung dem Auftrag wieder zuordnen</button>
+			<button data-binding="true" data-fun="completeInvoice" data-reassign="true" class="btn-secondary">Rechnung dem Auftrag wieder zuordnen</button>
 			<button data-binding="true" data-fun="goBack" class="btn-ghost"><?= Icon::get("arrow-left") ?>Zurück</button>
 		</div>
 	</div>

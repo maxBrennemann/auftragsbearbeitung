@@ -992,6 +992,10 @@ class Auftrag
         }
 
         DBAccess::insertMultiple($query, $values);
+        /* wie beim Löschen: die neu gerenderte Dateiliste, damit die Seite sie ohne Neuladen zeigt */
+        $uploadHandler->sendResponse($files, [
+            "filesHtml" => self::getFiles($orderId),
+        ]);
     }
 
     public static function editDescription(): void
