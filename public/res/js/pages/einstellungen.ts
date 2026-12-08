@@ -4,13 +4,15 @@ import { notification } from "js-classes/notifications";
 import { Tag } from "lucide";
 
 import { notifyFailure } from "../classes/feedback";
+import { loader } from "../classes/helpers";
 import { iconHtml } from "../classes/icon";
 import { createHeader, createTable, addRow, fetchAndRenderTable } from "../classes/table";
 import { tableConfig } from "../classes/tableconfig";
+import { timeGlobalListener } from "../classes/timetracking";
 import { initFileUploader } from "../classes/upload";
 import { clearInputs } from "../global";
+import { initTimeCatalogSettings } from "../timetracking/catalogSettings";
 import { FunctionMap, TableOptions } from "../types/types";
-import { loader } from "../classes/helpers";
 
 const fnNames = {} as FunctionMap;
 type RowData = Record<string, string>;
@@ -41,6 +43,7 @@ function initEventListeners() {
     createWholesalerTable();
     createUserTable();
     createPDFTextTable();
+    initTimeCatalogSettings();
     showFilesInfo();
 }
 
@@ -75,6 +78,7 @@ const timeTracking = () => {
                 } else {
                     el.classList.remove("hidden");
                     el.classList.add("inline-flex");
+                    timeGlobalListener();
                 }
             } else {
                 notifyFailure(r, "Die Einstellung konnte nicht gespeichert werden.");

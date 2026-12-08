@@ -8,12 +8,14 @@ class CustomerRoutes extends Routes
 {
     /**
      * @uses \Src\Classes\Controller\CustomerController::searchCustomers()
+     * @uses \Src\Classes\Controller\CustomerController::searchCustomersSimple()
      * @uses \Src\Classes\Controller\CustomerController::getContacts()
      * @uses \Src\Classes\Project\Kunde::empty()
      * @uses \Src\Classes\Project\Kunde::getColors()
      */
     protected static $getRoutes = [
         "/customer/search" => [\Src\Classes\Controller\CustomerController::class, "searchCustomers"],
+        "/customer/search-simple" => [\Src\Classes\Controller\CustomerController::class, "searchCustomersSimple"],
         "/customer/{customerId}/contacts" => [\Src\Classes\Controller\CustomerController::class, "getContacts"],
         "/customer/{id}/addresses" => [\Src\Classes\Project\Kunde::class, "empty"],
         "/customer/{id}/colors" => [\Src\Classes\Project\Kunde::class, "getColors"],

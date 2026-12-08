@@ -237,6 +237,8 @@
     &:hover { background-color: #f2f5f8; }
     &:focus-visible { outline: 2px solid var(--color-ink); outline-offset: -2px; }
   }
+  /* hervorgehobener Vorschlag in Auswahllisten (customerPicker.ts) */
+  .menu-item[aria-selected="true"] { background-color: #f2f5f8; }
   .menu-item-danger { color: var(--color-danger); &:hover { background-color: var(--color-danger-soft); } }
   .menu-divider { height: 1px; margin: 0.25rem 0; background-color: var(--color-line-soft); }
 
@@ -326,7 +328,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* laufende Arbeitszeit; nur sichtbar, solange die Zeiterfassung läuft (timetracking.ts setzt data-running) */
+  /* laufende Arbeitszeit; nur sichtbar, solange die Zeiterfassung läuft oder pausiert ist (timetracking.ts setzt data-running: true | paused | false) */
   .time-chip {
     display: inline-flex;
     align-items: center;
@@ -342,6 +344,7 @@
     border-radius: var(--radius-control);
     text-decoration: none;
     &[data-running="false"] { display: none; }
+    &[data-running="paused"] { color: var(--color-text-muted); background-color: transparent; box-shadow: inset 0 0 0 1px var(--color-line); }
     &:hover { background-color: #cfdbe7; }
   }
 

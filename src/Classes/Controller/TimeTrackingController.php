@@ -4,6 +4,7 @@ namespace Src\Classes\Controller;
 
 use Src\Classes\Project\Settings;
 use Src\Classes\Project\TimeTracking;
+use Src\Classes\Project\TimeTrackingCatalog;
 use Src\Classes\Project\User;
 use MaxBrennemann\PhpUtilities\DBAccess;
 use MaxBrennemann\PhpUtilities\JSONResponseHandler;
@@ -13,10 +14,6 @@ class TimeTrackingController
 {
     public static function showTimeTracking(?int $id = null): void
     {
-        if (User::getCurrentUserId() == -1) {
-            JSONResponseHandler::throwError(401, "Unvalidated user");
-        }
-
         $start = Tools::get("start");
         $stop = Tools::get("stop");
 
@@ -27,9 +24,7 @@ class TimeTrackingController
             $all = true;
         }
 
-        $userId = User::getCurrentUserId();
-        $timeTracking = new TimeTracking($userId);
-        $data = $timeTracking->getTimeTables($start, $stop, $all);
+        $data = self::forCurrentUser()->getTimeTables($start, $stop, $all);
 
         JSONResponseHandler::sendResponse($data);
     }
@@ -44,28 +39,10 @@ class TimeTrackingController
         $stop = (int) Tools::get("stop");
         $task = (string) Tools::get("task");
 
-        if (User::getCurrentUserId() == -1) {
-            JSONResponseHandler::throwError(401, "Unvalidated user");
-        }
-
-        $userId = User::getCurrentUserId();
-        $timeTracking = new TimeTracking($userId);
+        $timeTracking = self::forCurrentUser();
         $id = $timeTracking->addEntry($start, $stop, $task);
-        $data = DBAccess::selectQuery("SELECT
-                id,
-                DATE_FORMAT(started_at, '%H:%i:%s') AS `start`, 
-                DATE_FORMAT(stopped_at, '%H:%i:%s') AS `stop`,
-                time_format(sec_to_time(duration_ms / 1000), '%H:%i:%s') AS `time`,
-                DATE_FORMAT(started_at, '%d.%m.%Y') as `date`,
-                task AS `task`, 
-                edit_log AS `edit`
-            FROM user_timetracking 
-            WHERE id = :id
-            ORDER BY started_at DESC;", [
-            "id" => $id,
-        ]);
 
-        JSONResponseHandler::sendResponse($data[0]);
+        JSONResponseHandler::sendResponse($timeTracking->getFormattedEntry($id) ?? []);
     }
 
     public static function editEntry(int $id): void
@@ -86,18 +63,17 @@ class TimeTrackingController
             "id" => $id,
         ]);
 
-        if (!User::isAdmin() && (int) $timeTrackingUserId[0]["user_id"] !== $userId) {
-            return;
-        }
-
-        $query = "DELETE FROM user_timetracking WHERE id = :id;";
-        DBAccess::deleteQuery($query, ["id" => $id]);
-
-        $affectedRows = DBAccess::getAffectedRows();
-
-        if ($affectedRows === 0) {
+        if (empty($timeTrackingUserId)) {
             JSONResponseHandler::returnNotFound();
         }
+
+        if (!User::isAdmin() && (int) $timeTrackingUserId[0]["user_id"] !== $userId) {
+            JSONResponseHandler::throwError(403, "Keine Berechtigung");
+        }
+
+        // Abschnitte werden per Fremdschlüssel mitgelöscht
+        $query = "DELETE FROM user_timetracking WHERE id = :id;";
+        DBAccess::deleteQuery($query, ["id" => $id]);
 
         JSONResponseHandler::returnOK();
     }
@@ -115,23 +91,206 @@ class TimeTrackingController
         ]);
     }
 
+    /**
+     * Laufender oder pausierter Timer des Nutzers; timer ist null, wenn keiner läuft
+     */
+    public static function getActiveEntry(): void
+    {
+        JSONResponseHandler::sendResponse([
+            "timer" => self::forCurrentUser()->getActive(),
+        ]);
+    }
+
+    /**
+     * Optional "start" (Unix-Zeit in ms): Übernahme eines alten, im Browser gespeicherten Timers
+     */
     public static function startTimer(): void
     {
+        $start = Tools::get("start");
+        $startMs = is_numeric($start) ? (int) $start : null;
+        $assignment = self::readAssignment();
 
+        self::run(fn (TimeTracking $t) => ["timer" => $t->start($startMs, $assignment)]);
+    }
+
+    /**
+     * Zuordnung eines eigenen Eintrags ändern; liefert den Timer (falls er läuft) und die Tabellenzeile
+     */
+    public static function assignEntry(): void
+    {
+        $id = (int) Tools::get("id");
+        $assignment = self::readAssignment();
+
+        self::run(function (TimeTracking $t) use ($id, $assignment) {
+            $t->assign($id, $assignment);
+            return [
+                "timer" => $t->getActive(),
+                "entry" => $t->getFormattedEntry($id),
+            ];
+        });
     }
 
     public static function pauseTimer(): void
     {
-        
+        $id = (int) Tools::get("id");
+        self::run(fn (TimeTracking $t) => ["timer" => $t->pause($id)]);
     }
 
     public static function resumeTimer(): void
     {
-        
+        $id = (int) Tools::get("id");
+        self::run(fn (TimeTracking $t) => ["timer" => $t->resume($id)]);
     }
 
     public static function stopTimer(): void
     {
-        
+        $id = (int) Tools::get("id");
+        $task = trim((string) Tools::get("task"));
+
+        self::run(function (TimeTracking $t) use ($id, $task) {
+            $t->stop($id, $task);
+            return ["entry" => $t->getFormattedEntry($id)];
+        });
+    }
+
+    public static function cancelTimer(): void
+    {
+        $id = (int) Tools::get("id");
+
+        self::run(function (TimeTracking $t) use ($id) {
+            $t->cancel($id);
+            return ["timer" => null];
+        });
+    }
+
+    /**
+     * Auswahllisten für die Zuordnung; mit customerId nur dessen Aufträge und Projekte (plus interne)
+     */
+    public static function getOptions(): void
+    {
+        self::forCurrentUser();
+        $customerId = self::optionalId("customerId");
+
+        JSONResponseHandler::sendResponse([
+            "activities" => TimeTrackingCatalog::getActivities(),
+            "projects" => TimeTrackingCatalog::getProjects(false, $customerId),
+            "orders" => TimeTrackingCatalog::getOpenOrders($customerId),
+        ]);
+    }
+
+    /**
+     * alle Tätigkeiten inkl. archivierter (Einstellungen)
+     */
+    public static function getActivities(): void
+    {
+        self::forCurrentUser();
+        JSONResponseHandler::sendResponse(TimeTrackingCatalog::getActivities(true));
+    }
+
+    public static function saveActivity(): void
+    {
+        $id = self::optionalId("id");
+        $rate = Tools::get("hourlyRate");
+        $rate = is_string($rate) ? str_replace(",", ".", trim($rate)) : $rate;
+        if ($rate !== null && $rate !== "" && !is_numeric($rate)) {
+            JSONResponseHandler::throwError(422, "Der Stundensatz muss eine Zahl sein.");
+        }
+        $hourlyRate = $rate === null || $rate === "" ? null : (float) $rate;
+
+        self::run(fn () => TimeTrackingCatalog::saveActivity(
+            $id,
+            (string) Tools::get("name"),
+            $hourlyRate,
+            self::optionalBool("billable") ?? true,
+            self::optionalBool("archived") ?? false,
+        ));
+    }
+
+    /**
+     * alle Projekte inkl. archivierter (Einstellungen)
+     */
+    public static function getProjects(): void
+    {
+        self::forCurrentUser();
+        JSONResponseHandler::sendResponse(TimeTrackingCatalog::getProjects(true));
+    }
+
+    public static function saveProject(): void
+    {
+        $id = self::optionalId("id");
+
+        self::run(fn () => TimeTrackingCatalog::saveProject(
+            $id,
+            (string) Tools::get("name"),
+            self::optionalId("customerId"),
+            self::optionalBool("archived") ?? false,
+        ));
+    }
+
+    /**
+     * @return array{customerId: ?int, orderId: ?int, projectId: ?int, activityId: ?int, billable: ?bool}
+     */
+    private static function readAssignment(): array
+    {
+        return [
+            "customerId" => self::optionalId("customerId"),
+            "orderId" => self::optionalId("orderId"),
+            "projectId" => self::optionalId("projectId"),
+            "activityId" => self::optionalId("activityId"),
+            "billable" => self::optionalBool("billable"),
+        ];
+    }
+
+    /** positive Ganzzahl oder null (leer, 0, fehlt) */
+    private static function optionalId(string $key): ?int
+    {
+        $value = Tools::get($key);
+        if (!is_numeric($value) || (int) $value <= 0) {
+            return null;
+        }
+
+        return (int) $value;
+    }
+
+    private static function optionalBool(string $key): ?bool
+    {
+        $value = Tools::get($key);
+        if ($value === null || $value === "") {
+            return null;
+        }
+
+        return in_array($value, [true, 1, "1", "true"], true);
+    }
+
+    private static function forCurrentUser(): TimeTracking
+    {
+        $userId = User::getCurrentUserId();
+        if ($userId <= 0) {
+            JSONResponseHandler::throwError(401, "Unvalidated user");
+        }
+
+        return new TimeTracking($userId);
+    }
+
+    /**
+     * Führt eine Timer-Aktion aus und übersetzt Fehler in passende HTTP-Antworten
+     *
+     * @param callable(TimeTracking): array<string, mixed> $action
+     */
+    private static function run(callable $action): void
+    {
+        $timeTracking = self::forCurrentUser();
+
+        try {
+            $data = $action($timeTracking);
+        } catch (\OutOfBoundsException $e) {
+            JSONResponseHandler::returnNotFound($e->getMessage());
+        } catch (\InvalidArgumentException $e) {
+            JSONResponseHandler::throwError(422, $e->getMessage());
+        } catch (\RuntimeException $e) {
+            JSONResponseHandler::throwError(409, $e->getMessage());
+        }
+
+        JSONResponseHandler::sendResponse($data);
     }
 }

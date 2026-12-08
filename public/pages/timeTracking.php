@@ -8,18 +8,33 @@ use Src\Classes\Project\Icon;
         <h2 class="section-title">Zeiterfassung</h2>
         <span class="section-meta">die laufende Zeit erscheint auch oben in der Kopfzeile, wenn in den Einstellungen aktiviert</span>
     </div>
-    <div class="flex flex-wrap items-end gap-4 mb-4">
-        <label class="field">
-            <span class="field-label">Projekt/ Kunde</span>
-            <select class="input-primary">
-
+    <!-- Zuordnung: vor dem Start wählbar, während der Timer läuft wird jede Änderung sofort gespeichert -->
+    <div class="flex flex-wrap items-end gap-4 mb-4" id="timeAssignment">
+        <div class="field relative flex-1 min-w-48">
+            <label class="field-label" for="ttCustomer">Kunde</label>
+            <input type="text" class="input-primary" id="ttCustomer" placeholder="Kunde suchen">
+        </div>
+        <label class="field flex-[1.3] min-w-56">
+            <span class="field-label">Auftrag</span>
+            <select class="input-primary" id="ttOrder">
+                <option value="">kein Auftrag</option>
             </select>
         </label>
-        <label class="field">
-            <span class="field-label">Art/ Auftrag</span>
-            <select class="input-primary">
-
+        <label class="field flex-1 min-w-48">
+            <span class="field-label">Projekt</span>
+            <select class="input-primary" id="ttProject">
+                <option value="">kein Projekt</option>
             </select>
+        </label>
+        <label class="field flex-1 min-w-44">
+            <span class="field-label">Tätigkeit</span>
+            <select class="input-primary" id="ttActivity">
+                <option value="">keine Tätigkeit</option>
+            </select>
+        </label>
+        <label class="inline-flex items-center gap-2 h-8 font-semibold">
+            <input type="checkbox" id="ttBillable">
+            abrechenbar
         </label>
     </div>
     <div class="flex flex-wrap items-center gap-4">
@@ -28,8 +43,9 @@ use Src\Classes\Project\Icon;
             <div class="w-11 h-6 bg-line rounded-full peer peer-focus-visible:ring-2 peer-focus-visible:ring-ink peer-focus-visible:ring-offset-2 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:start-0.5 after:bg-white after:border-line after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-ink"></div>
             <span class="ms-3 font-semibold" id="statusTimeTracking">Zeiterfassung <span id="updateStartStopName">starten</span></span>
         </label>
+        <span class="font-semibold tabular-nums" id="timerElapsed" aria-live="off">00:00:00</span>
         <div class="flex items-center gap-2">
-            <button class="btn-secondary" id="pauseCurrentTracking" data-fun="pauseCurrentTracking" data-binding="true" disabled><?= Icon::get("pause") ?>Pausieren</button>
+            <button class="btn-secondary" id="pauseCurrentTracking" data-fun="pauseCurrentTracking" data-binding="true" disabled><?= Icon::get("pause") ?><span id="pauseLabel">Pausieren</span></button>
             <button class="btn-secondary" disabled data-fun="cancelCurrentTracking" data-binding="true" id="cancelCurrentTracking">Abbrechen</button>
         </div>
     </div>

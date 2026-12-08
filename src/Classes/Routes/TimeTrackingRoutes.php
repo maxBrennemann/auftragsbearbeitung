@@ -7,20 +7,35 @@ use MaxBrennemann\PhpUtilities\Router\Routes;
 class TimeTrackingRoutes extends Routes
 {
     /**
-     * @uses \Src\Classes\Controller\TimeTrackingController::showTimeTracking()
+     * Feste Pfade müssen vor "/time-tracking/{id}" stehen, der Router nimmt den ersten Treffer.
+     *
      * @uses \Src\Classes\Controller\TimeTrackingController::showTimeTracking()
      * @uses \Src\Classes\Controller\TimeTrackingController::showTimeTrackingOverview()
-     * @uses \Src\Classes\Controller\TimeTrackingController::getActiveEntry
+     * @uses \Src\Classes\Controller\TimeTrackingController::getActiveEntry()
+     * @uses \Src\Classes\Controller\TimeTrackingController::getOptions()
+     * @uses \Src\Classes\Controller\TimeTrackingController::getActivities()
+     * @uses \Src\Classes\Controller\TimeTrackingController::getProjects()
      */
     protected static $getRoutes = [
         "/time-tracking/current-user" => [\Src\Classes\Controller\TimeTrackingController::class, "showTimeTracking"],
-        "/time-tracking/{id}" => [\Src\Classes\Controller\TimeTrackingController::class, "showTimeTracking"],
         "/time-tracking/overview" => [\Src\Classes\Controller\TimeTrackingController::class, "showTimeTrackingOverview"],
         "/time-tracking/active" => [\Src\Classes\Controller\TimeTrackingController::class, "getActiveEntry"],
+        "/time-tracking/options" => [\Src\Classes\Controller\TimeTrackingController::class, "getOptions"],
+        "/time-tracking/activities" => [\Src\Classes\Controller\TimeTrackingController::class, "getActivities"],
+        "/time-tracking/projects" => [\Src\Classes\Controller\TimeTrackingController::class, "getProjects"],
+        "/time-tracking/{id}" => [\Src\Classes\Controller\TimeTrackingController::class, "showTimeTracking"],
     ];
 
     /**
      * @uses \Src\Classes\Controller\TimeTrackingController::addEntry()
+     * @uses \Src\Classes\Controller\TimeTrackingController::startTimer()
+     * @uses \Src\Classes\Controller\TimeTrackingController::pauseTimer()
+     * @uses \Src\Classes\Controller\TimeTrackingController::resumeTimer()
+     * @uses \Src\Classes\Controller\TimeTrackingController::stopTimer()
+     * @uses \Src\Classes\Controller\TimeTrackingController::cancelTimer()
+     * @uses \Src\Classes\Controller\TimeTrackingController::assignEntry()
+     * @uses \Src\Classes\Controller\TimeTrackingController::saveActivity()
+     * @uses \Src\Classes\Controller\TimeTrackingController::saveProject()
      */
     protected static $postRoutes = [
         "/time-tracking/add" => [\Src\Classes\Controller\TimeTrackingController::class, "addEntry"],
@@ -28,12 +43,20 @@ class TimeTrackingRoutes extends Routes
         "/time-tracking/{id}/pause" => [\Src\Classes\Controller\TimeTrackingController::class, "pauseTimer"],
         "/time-tracking/{id}/resume" => [\Src\Classes\Controller\TimeTrackingController::class, "resumeTimer"],
         "/time-tracking/{id}/stop" => [\Src\Classes\Controller\TimeTrackingController::class, "stopTimer"],
+        "/time-tracking/{id}/cancel" => [\Src\Classes\Controller\TimeTrackingController::class, "cancelTimer"],
+        "/time-tracking/{id}/assign" => [\Src\Classes\Controller\TimeTrackingController::class, "assignEntry"],
+        "/time-tracking/activities" => [\Src\Classes\Controller\TimeTrackingController::class, "saveActivity"],
+        "/time-tracking/projects" => [\Src\Classes\Controller\TimeTrackingController::class, "saveProject"],
     ];
 
     /**
      * @uses \Src\Classes\Controller\TimeTrackingController::editEntry()
+     * @uses \Src\Classes\Controller\TimeTrackingController::saveActivity()
+     * @uses \Src\Classes\Controller\TimeTrackingController::saveProject()
      */
     protected static $putRoutes = [
+        "/time-tracking/activities/{id}" => [\Src\Classes\Controller\TimeTrackingController::class, "saveActivity"],
+        "/time-tracking/projects/{id}" => [\Src\Classes\Controller\TimeTrackingController::class, "saveProject"],
         "time-tracking/{id}" => [\Src\Classes\Controller\TimeTrackingController::class, "editEntry"],
     ];
 
