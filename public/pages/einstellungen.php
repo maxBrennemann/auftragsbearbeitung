@@ -33,6 +33,7 @@ $sections = [
 	"categorySettings" => "Kategorien",
 	"userSettings" => "Mitarbeiter",
 	"timeTrackingSettings" => "Zeiterfassung",
+	"timeCatalogSettings" => "Tätigkeiten und Projekte",
 	"fileSettings" => "Dateien und Sicherung",
 ];
 
@@ -226,7 +227,7 @@ $sections = [
 <section class="defCont scroll-mt-28" id="timeTrackingSettings">
 	<div class="section-head">
 		<h2 class="section-title">Zeiterfassung</h2>
-		<span class="section-meta">gilt nur für dich</span>
+		<span class="section-meta">gilt nur für dich · <a class="link-primary" href="<?= Link::getPageLink("time-tracking") ?>">zur Zeiterfassung</a></span>
 	</div>
 	<div class="switchCont">
 		<?= TemplateController::getTemplate("inputSwitch", [
@@ -235,6 +236,54 @@ $sections = [
 		    "value" => Settings::get("showTimeTracking", User::getCurrentUserId()) ? "checked" : "",
 		    "binding" => "startStopTime",
 		]); ?>
+	</div>
+</section>
+
+<section class="defCont scroll-mt-28" id="timeCatalogSettings">
+	<div class="section-head">
+		<h2 class="section-title">Tätigkeiten und Projekte</h2>
+		<span class="section-meta">Auswahl in der <a class="link-primary" href="<?= Link::getPageLink("time-tracking") ?>">Zeiterfassung</a>, Änderungen werden sofort gespeichert</span>
+	</div>
+	<div class="grid gap-4 xl:grid-cols-2">
+		<div class="sheet">
+			<span class="group-label mb-1">Tätigkeiten</span>
+			<p class="field-hint mb-3">
+				Ohne Stundensatz gilt der Standardsatz aus „Unternehmen und Rechnung“
+				(<?= number_format((float) Settings::get("invoice.defaultWage"), 2, ",", ".") ?> €/h).
+				„Abrechenbar“ ist die Vorgabe für neue Einträge.
+			</p>
+			<div id="activityList"></div>
+			<form id="addActivity" class="flex flex-wrap items-end gap-2 mt-3">
+				<label class="field flex-1 min-w-40">
+					<span class="field-label">Neue Tätigkeit</span>
+					<input type="text" class="input-primary" name="name" maxlength="64" required>
+				</label>
+				<label class="field w-28">
+					<span class="field-label">€/h</span>
+					<input type="text" class="input-primary" name="hourlyRate" inputmode="decimal" placeholder="Standard">
+				</label>
+				<label class="inline-flex items-center gap-2 h-8">
+					<input type="checkbox" name="billable" checked> abrechenbar
+				</label>
+				<button type="submit" class="btn-secondary"><?= Icon::get("plus") ?>Hinzufügen</button>
+			</form>
+		</div>
+		<div class="sheet">
+			<span class="group-label mb-1">Projekte</span>
+			<p class="field-hint mb-3">Ohne Kunde ist ein Projekt intern, z. B. Verwaltung oder Weiterbildung.</p>
+			<div id="projectList"></div>
+			<form id="addProject" class="flex flex-wrap items-end gap-2 mt-3">
+				<label class="field flex-1 min-w-40">
+					<span class="field-label">Neues Projekt</span>
+					<input type="text" class="input-primary" name="name" maxlength="128" required>
+				</label>
+				<div class="field relative w-56">
+					<label class="field-label" for="newProjectCustomer">Kunde (optional)</label>
+					<input type="text" class="input-primary" id="newProjectCustomer" placeholder="Kunde suchen">
+				</div>
+				<button type="submit" class="btn-secondary"><?= Icon::get("plus") ?>Hinzufügen</button>
+			</form>
+		</div>
 	</div>
 </section>
 

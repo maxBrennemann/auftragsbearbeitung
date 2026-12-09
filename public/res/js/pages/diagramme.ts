@@ -59,6 +59,8 @@ type Dashboard = {
 		avgPaymentDurationSampleSize: number;
 		openInvoiceCount: number;
 		openInvoiceAmount: number;
+		/** über alle Zeiträume: abrechenbar, noch nicht als Zeitposten übernommen */
+		openTime: { openMs: number; openValue: number; orders: number };
 	};
 	comparison: {
 		range: DateRange;
@@ -268,6 +270,14 @@ function renderKpis(dashboard: Dashboard) {
 		"kpiOpenInvoicesDetail",
 		`<span>${plural(kpis.openInvoiceCount, "Rechnung", "Rechnungen")}</span>`
 		+ (overdueCount > 0 ? ` <span class="stamp stamp-danger">${numberFormat.format(overdueCount)} über 60 Tage</span>` : ""),
+	);
+
+	const openMinutes = Math.round(kpis.openTime.openMs / 60000);
+	setText("kpiOpenTime", `${Math.floor(openMinutes / 60)}:${String(openMinutes % 60).padStart(2, "0")} h`);
+	setHtml(
+		"kpiOpenTimeDetail",
+		`<span>${currencyFormat.format(kpis.openTime.openValue)} · ${plural(kpis.openTime.orders, "Auftrag", "Aufträge")}</span>`
+		+ ` <a class="link-primary" href="/time-tracking#openTime">ansehen</a>`,
 	);
 }
 

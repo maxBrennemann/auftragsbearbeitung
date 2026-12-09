@@ -1,258 +1,206 @@
-import { ajax } from "js-classes/ajax";
+import { ajax, type AjaxResponse } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings"
+import { Pause, Play } from "lucide";
 
+import { notifyFailure } from "../classes/feedback";
 import { loader } from "../classes/helpers";
-import { addRow, clearRows, renderTable } from "../classes/table";
-import { timeGlobalListener } from "../classes/timetracking";
+import { icon } from "../classes/icon";
+import { type ActiveTimer, formatDuration, getActiveTimer, getElapsedMs, loadActiveTimer, onTimerChange, refreshActiveTimer, setActiveTimer } from "../classes/timetracking";
+import { TimeAssignmentForm } from "../timetracking/assignment";
+import { initReport, loadOpenTime, reloadReport } from "../timetracking/report";
 import { FunctionMap } from "../types/types";
-import { Url } from "../utils/url";
 
 const fnNames = {} as FunctionMap;
-const refs = {} as { [key: string]: HTMLElement };
 
-refs.askTask = document.getElementById("askTask") as HTMLElement;
-refs.getTask = document.getElementById("getTask") as HTMLInputElement;
-refs.startStopChecked = document.getElementById("startStopChecked") as HTMLInputElement;
-refs.updateStartStopName = document.getElementById("updateStartStopName") as HTMLSpanElement;
-refs.pauseCurrentTracking = document.getElementById("pauseCurrentTracking") as HTMLButtonElement;
+const refs = {
+    askTask: document.getElementById("askTask") as HTMLElement,
+    getTask: document.getElementById("getTask") as HTMLInputElement,
+    startStopChecked: document.getElementById("startStopChecked") as HTMLInputElement,
+    updateStartStopName: document.getElementById("updateStartStopName") as HTMLSpanElement,
+    timerElapsed: document.getElementById("timerElapsed") as HTMLSpanElement,
+    pauseCurrentTracking: document.getElementById("pauseCurrentTracking") as HTMLButtonElement,
+    pauseLabel: document.getElementById("pauseLabel") as HTMLSpanElement,
+    cancelCurrentTracking: document.getElementById("cancelCurrentTracking") as HTMLButtonElement,
+};
 
-var started = false;
+/** während einer Anfrage sind die Bedienelemente gesperrt, damit nichts doppelt abgeschickt wird */
+let busy = false;
 
-const init = () => {
+/** Timer, dessen Zuordnung zuletzt in die Felder übernommen wurde */
+let shownTimerId: number | null = null;
+
+/* Zuordnung über dem Timer: ohne laufenden Timer nur Vorauswahl für den nächsten Start, sonst sofort gespeichert */
+const assignment = new TimeAssignmentForm(document.getElementById("timeAssignment") as HTMLElement, () => saveAssignment());
+
+const saveAssignment = async () => {
+    const timer = getActiveTimer();
+    if (timer === null) return;
+
+    const r = await ajax.post<{ timer: ActiveTimer }>(`/api/v1/time-tracking/${timer.id}/assign`, assignment.getValue());
+    if (!r.success) {
+        notifyFailure(r, "Die Zuordnung konnte nicht gespeichert werden.");
+        // Felder wieder auf den gespeicherten Stand bringen
+        shownTimerId = null;
+        showTimerAssignment(getActiveTimer());
+        return;
+    }
+    // gleiche Timer-ID: die Felder bleiben, wie der Nutzer sie gesetzt hat
+    setActiveTimer(r.data.timer);
+}
+
+/** übernimmt die Zuordnung eines (anderen) Timers in die Felder, z. B. nach dem Laden oder von einem anderen Gerät */
+const showTimerAssignment = (timer: ActiveTimer) => {
+    if (timer === null) {
+        shownTimerId = null;
+        return;
+    }
+    if (timer.id === shownTimerId) return;
+    shownTimerId = timer.id;
+    assignment.setValue(timer);
+}
+
+const init = async () => {
     addBindings(fnNames);
 
-    if (localStorage.getItem("startTime")) {
-        started = true;
-        (document.getElementById("updateStartStopName") as HTMLSpanElement).innerHTML = "stoppen";
-        (document.getElementById("startStopChecked") as HTMLInputElement).checked = true;
-        toggleIsPausable(true);
-    }
+    onTimerChange(renderControls);
+    onTimerChange(showTimerAssignment);
+    renderControls(getActiveTimer());
+    await assignment.init();
+    loadActiveTimer();
 
-    const getTask = document.getElementById("getTask") as HTMLInputElement;
-    getTask.addEventListener("keydown", e => {
+    refs.getTask.addEventListener("keydown", e => {
         if (e.key == "Enter") {
             fnNames.click_sendTimeTracking();
         }
     });
 
-    getTimeTrackingEntries();
+    const report = document.getElementById("timeReport");
+    initReport(Number(report?.dataset.userId ?? 0));
 }
 
-const toggleIsPausable = (status: boolean) => {
-    const isPausable = document.getElementById("pauseCurrentTracking") as HTMLButtonElement;
-    const cancelCurrentTracking = document.getElementById("cancelCurrentTracking") as HTMLButtonElement;
+const renderControls = (timer: ActiveTimer) => {
+    const active = timer !== null;
+    const paused = timer?.status === "paused";
+
+    refs.startStopChecked.checked = active;
+    refs.startStopChecked.disabled = busy;
+    refs.updateStartStopName.textContent = active ? "stoppen" : "starten";
+    refs.timerElapsed.textContent = formatDuration(getElapsedMs());
+    refs.timerElapsed.classList.toggle("text-text-muted", !active || paused);
 
     // Der Zustand steckt in disabled; das Aussehen kommt aus btn-secondary:disabled
-    isPausable.disabled = !status;
-    cancelCurrentTracking.disabled = !status;
-}
+    refs.pauseCurrentTracking.disabled = !active || busy;
+    refs.cancelCurrentTracking.disabled = !active || busy;
 
-fnNames.click_startStopTime = () => {
-    started = !started;
-    switch (started) {
-        case true:
-            storeTimestamp("startTime");
-            (document.getElementById("updateStartStopName") as HTMLSpanElement).innerHTML = "stoppen";
-            timeGlobalListener();
-            toggleIsPausable(true);
-            break;
-        case false: {
-            const askTask = document.getElementById("askTask") as HTMLElement;
-            askTask.classList.add("flex");
-            askTask.classList.remove("hidden");
-            (document.getElementById("getTask") as HTMLInputElement).focus();
-            toggleIsPausable(false);
-            break;
-        }
+    const label = paused ? "Fortsetzen" : "Pausieren";
+    if (refs.pauseLabel.textContent !== label) {
+        refs.pauseLabel.textContent = label;
+        refs.pauseCurrentTracking.querySelector("svg")?.replaceWith(icon(paused ? Play : Pause));
     }
 }
 
-fnNames.click_sendTimeTracking = () => {
-    const task = document.getElementById("getTask") as HTMLInputElement;
+/** führt eine Timer-Aktion aus; bei Fehlern Meldung, der Stand bleibt dann wie er war */
+const runAction = async <T,>(request: () => Promise<AjaxResponse<T>>, failure: string): Promise<T | null> => {
+    if (busy) return null;
+    busy = true;
+    renderControls(getActiveTimer());
 
-    ajax.post(`/api/v1/time-tracking/add`, {
-        task: task.value,
-        start: localStorage.getItem("startTime"),
-        stop: new Date().getTime().toString(),
-    }).then(response => {
-        const table = document.querySelector("table");
-        const options = {
-            "hide": ["id"],
-            "hideOptions": [
-                "addRow",
-                "check",
-                "move",
-                "add"
-            ],
-        };
-        addRow(response.data, table, options);
+    const r = await request();
 
-        localStorage.removeItem("startTime");
-        (document.getElementById("updateStartStopName") as HTMLSpanElement).innerHTML = "starten";
+    busy = false;
+    renderControls(getActiveTimer());
 
-        task.value = "";
+    if (!r.success) {
+        notifyFailure(r, failure);
+        // 404/409: der Timer wurde woanders geändert (anderes Gerät/Tab), also neu laden
+        if (r.status === 404 || r.status === 409) {
+            refreshActiveTimer();
+        }
+        return null;
+    }
+    return r.data;
+}
 
-        const askTask = document.getElementById("askTask") as HTMLElement;
-        askTask.classList.remove("flex");
-        askTask.classList.add("hidden");
-    });
+const openTaskDialog = () => {
+    refs.askTask.classList.add("flex");
+    refs.askTask.classList.remove("hidden");
+    refs.getTask.focus();
+}
+
+const closeTaskDialog = () => {
+    refs.askTask.classList.remove("flex");
+    refs.askTask.classList.add("hidden");
+}
+
+fnNames.click_startStopTime = async () => {
+    const timer = getActiveTimer();
+
+    if (timer === null) {
+        const data = await runAction(
+            () => ajax.post<{ timer: ActiveTimer }>("/api/v1/time-tracking/start", assignment.getValue()),
+            "Die Zeiterfassung konnte nicht gestartet werden.",
+        );
+        if (data) setActiveTimer(data.timer);
+        return;
+    }
+
+    // Stoppen erst nach der Beschreibung; bis dahin läuft der Timer weiter
+    renderControls(timer);
+    openTaskDialog();
+}
+
+fnNames.click_sendTimeTracking = async () => {
+    const timer = getActiveTimer();
+    if (timer === null) {
+        closeTaskDialog();
+        return;
+    }
+
+    const data = await runAction(
+        () => ajax.post<{ entry: Record<string, string> | null }>(`/api/v1/time-tracking/${timer.id}/stop`, {
+            task: refs.getTask.value,
+        }),
+        "Die Zeit konnte nicht gespeichert werden.",
+    );
+    if (!data) return;
+
+    setActiveTimer(null);
+    refs.getTask.value = "";
+    closeTaskDialog();
+
+    reloadReport();
+    loadOpenTime();
 }
 
 fnNames.click_cancelTimeTracking = () => {
-    const askTask = document.getElementById("askTask") as HTMLElement;
-    askTask.classList.remove("flex");
-    askTask.classList.add("hidden");
+    closeTaskDialog();
 }
 
-fnNames.click_cancelCurrentTracking = () => {
-    if (!(confirm("Willst du die aktuelle Erfassung abbrechen?"))) {
-        return;
-    }
-    localStorage.removeItem("startTime");
-    const startStopChecked = document.getElementById("startStopChecked") as HTMLInputElement;
-    startStopChecked.checked = false;
+fnNames.click_cancelCurrentTracking = async () => {
+    const timer = getActiveTimer();
+    if (timer === null) return;
 
-    toggleIsPausable(false);
-}
-
-fnNames.click_pauseCurrentTracking = () => {
-    
-}
-
-fnNames.write_selectDates = () => {
-    const dateInputs = document.querySelectorAll(".timeDates") as NodeListOf<HTMLInputElement>;
-    const startDate = dateInputs[0].value;
-    const stopDate = dateInputs[1].value;
-
-    Url.updateQuery({
-        "start": startDate,
-        "stop": stopDate,
-    });
-
-    updateTable({
-        "start": startDate,
-        "stop": stopDate,
-    });
-}
-
-fnNames.click_selectEntries = async (e) => {
-    const el = e.currentTarget;
-    const value = el.dataset.value;
-
-    // gewählten Zeitraum in der Button-Gruppe markieren
-    document.querySelectorAll<HTMLButtonElement>('[data-fun="selectEntries"]').forEach(btn => {
-        btn.classList.toggle("is-active", btn === el);
-        btn.setAttribute("aria-pressed", String(btn === el));
-    });
-
-    const options = {
-        "start": "",
-        "stop": "",
-    };
-    const today = new Date().toISOString().slice(0, 10);
-
-    switch (value) {
-        case "all":
-            break;
-        case "today":
-            options.start = today;
-            options.stop = today;
-            break;
-        case "week":
-            options.start = getFirstDayOfWeek();
-            options.stop = today;
-            break;
-        case "month":
-            options.start = getFirstDayOfMonth();
-            options.stop = today;
-            break;
-    }
-
-    Url.updateQuery({
-        "start": options.start,
-        "stop": options.stop,
-    });
-
-    updateTable(options);
-}
-
-const updateTable = async (options: any) => {
-    const data = await ajax.get(`/api/v1/time-tracking/current-user`, options);
-    const table = document.getElementById("timeTrackingTable");
-    clearRows(table);
-    const columnConfig = {
-        "hide": ["id"],
-        "hideOptions": ["addRow", "check", "move", "add"],
-    };
-    data.data.forEach((row: any) => {
-        addRow(row, table, columnConfig);
-    });
-}
-
-const getFirstDayOfWeek = (date = new Date()) => {
-    const dayOfWeek = date.getDay();
-    const firstDay = new Date(date);
-    firstDay.setDate(date.getDate() - dayOfWeek + (dayOfWeek === 0 ? -6 : 1));
-    return firstDay.toISOString().split('T')[0];
-}
-
-const getFirstDayOfMonth = (date = new Date()) => {
-    const day = new Date(date.getFullYear(), date.getMonth(), 1);
-    return day.toISOString().split("T")[0];
-}
-
-const storeTimestamp = (stamp: string) => {
-    let time = new Date().getTime().toString();
-    localStorage.setItem(stamp, time);
-}
-
-const getTimeTrackingEntries = async () => {
-    const data = await ajax.get(`/api/v1/time-tracking/current-user`);
-    const headers = [
-        {
-            "key": "start",
-            "label": "Beginn",
-        },
-        {
-            "key": "stop",
-            "label": "Ende",
-        },
-        {
-            "key": "time",
-            "label": "Zeit",
-        },
-        {
-            "key": "date",
-            "label": "Datum",
-        },
-        {
-            "key": "task",
-            "label": "Aufgabe",
-        },
-        {
-            "key": "edit",
-            "label": "Bearbeitungsnotiz",
-        },
-    ];
-    const options = {
-        "hide": ["id"],
-        "hideOptions": ["addRow", "check", "move", "add"],
-    };
-    const timeTrackingTable = renderTable("timeTrackingTable", headers, data.data, options);
-
-    if (!timeTrackingTable) {
+    if (!(confirm("Willst du die aktuelle Erfassung abbrechen? Die erfasste Zeit wird verworfen."))) {
         return;
     }
 
-    timeTrackingTable.addEventListener("rowDelete", async (event: any) => {
-        const data = event.detail;
-        const id = data.id;
+    const data = await runAction(
+        () => ajax.post(`/api/v1/time-tracking/${timer.id}/cancel`),
+        "Die Zeiterfassung konnte nicht abgebrochen werden.",
+    );
+    if (data) setActiveTimer(null);
+}
 
-        const status = await ajax.delete(`/api/v1/time-tracking/${id}`);
-        if (status.data.message == "OK") {
-            data.row.remove();
-        }
-    });
+fnNames.click_pauseCurrentTracking = async () => {
+    const timer = getActiveTimer();
+    if (timer === null) return;
+
+    const action = timer.status === "paused" ? "resume" : "pause";
+    const data = await runAction(
+        () => ajax.post<{ timer: ActiveTimer }>(`/api/v1/time-tracking/${timer.id}/${action}`),
+        action === "pause" ? "Die Zeiterfassung konnte nicht pausiert werden." : "Die Zeiterfassung konnte nicht fortgesetzt werden.",
+    );
+    if (data) setActiveTimer(data.timer);
 }
 
 loader(init);

@@ -325,6 +325,8 @@ class Statistics
                 "avgPaymentDurationSampleSize" => $paymentDuration["count"],
                 "openInvoiceCount" => (int) $openInvoiceCount,
                 "openInvoiceAmount" => round((float) $openInvoiceAmount, 2),
+                // unabhängig vom Zeitraum: was insgesamt noch abzurechnen ist
+                "openTime" => TimeTrackingReport::getOpen()["totals"],
             ],
             "comparison" => self::getComparisonKpis($startDate, $endDate),
             "ordersOverTime" => $ordersOverTime,

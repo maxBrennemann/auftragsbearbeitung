@@ -4,13 +4,15 @@ import { notification } from "js-classes/notifications";
 import { Tag } from "lucide";
 
 import { notifyFailure } from "../classes/feedback";
+import { loader } from "../classes/helpers";
 import { iconHtml } from "../classes/icon";
 import { createHeader, createTable, addRow, fetchAndRenderTable } from "../classes/table";
 import { tableConfig } from "../classes/tableconfig";
+import { timeGlobalListener } from "../classes/timetracking";
 import { initFileUploader } from "../classes/upload";
 import { clearInputs } from "../global";
+import { initTimeCatalogSettings } from "../timetracking/catalogSettings";
 import { FunctionMap, TableOptions } from "../types/types";
-import { loader } from "../classes/helpers";
 
 const fnNames = {} as FunctionMap;
 type RowData = Record<string, string>;
@@ -41,6 +43,7 @@ function initEventListeners() {
     createWholesalerTable();
     createUserTable();
     createPDFTextTable();
+    initTimeCatalogSettings();
     showFilesInfo();
 }
 
@@ -68,14 +71,10 @@ const timeTracking = () => {
         ajax.put("/api/v1/settings/global-timetracking").then(r => {
             if (r.data?.status == "success") {
                 notification("", "success");
-                const el = document.getElementById("timeTrackingContainer") as HTMLElement;
-                if (r.data.display == "false") {
-                    el.classList.add("hidden");
-                    el.classList.remove("inline-flex");
-                } else {
-                    el.classList.remove("hidden");
-                    el.classList.add("inline-flex");
-                }
+                // das Uhr-Symbol bleibt immer, nur die laufende Zeit wird ein- oder ausgeblendet
+                const chip = document.getElementById("timeChip");
+                if (chip) chip.dataset.showTime = r.data.display == "false" ? "0" : "1";
+                if (r.data.display != "false") timeGlobalListener();
             } else {
                 notifyFailure(r, "Die Einstellung konnte nicht gespeichert werden.");
             }

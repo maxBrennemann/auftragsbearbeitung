@@ -5,11 +5,12 @@ import { notification } from "js-classes/notifications";
 import { initColors } from "../auftrag/colorManager";
 import { initNotes } from "../auftrag/noteStepManager";
 import { initOrderManager } from "../auftrag/orderManager";
+import { initTimeTransfer, reloadTimeTransfer } from "../auftrag/timeTransfer";
 import { initVehicles } from "../auftrag/vehicleManager";
 import { notifyFailure } from "../classes/feedback";
 import { closePopupFor, createPopup, loader } from "../classes/helpers";
 import { initImagePreviewListener } from "../classes/imagePreview";
-import { getItemsTable, initInvoiceItems } from "../classes/invoiceItems";
+import { getItemsTable, initInvoiceItems, refreshItems } from "../classes/invoiceItems";
 import { initFileUploader } from "../classes/upload";
 import { FunctionMap } from "../types/types";
 
@@ -75,6 +76,13 @@ const initCode = async () => {
     orderConfig.table = await getItemsTable("auftragsPostenTable", orderConfig.auftragsId, "order");
     orderConfig.table.addEventListener("rowInsert", reloadPostenListe);
     initInvoiceItems(orderConfig.auftragsId);
+    initTimeTransfer(orderConfig.auftragsId, refreshItems);
+
+    /* Posten hinzugefügt, gelöscht, verschoben: Rechnungsposten neu laden; ein gelöschter Zeitposten gibt seine erfassten Zeiten wieder frei */
+    document.addEventListener("itemsChanged", () => {
+        reloadPostenListe();
+        reloadTimeTransfer();
+    });
 }
 
 fnNames.click_deleteOrderFile = (e: any) => {

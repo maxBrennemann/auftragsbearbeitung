@@ -84,9 +84,10 @@ if ($pageName == "") {
 						<span id="notificationBadge" class="notification-badge" style="<?= $notificationCount > 0 ? "" : "display:none" ?>"><?= $notificationCount ?></span>
 					</button>
 
-					<div class="<?= $showTime ? "inline-flex" : "hidden" ?> items-center" id="timeTrackingContainer">
-						<a href="<?= Link::getPageLink("time-tracking") ?>" class="time-chip" data-running="false" id="timeChip" title="Laufende Zeiterfassung">
-							<?= Icon::get("timer", 14) ?><span id="timeGlobal">00:00:00</span>
+					<?php /* immer ein Link zur Zeiterfassung; die laufende Zeit nur mit Einstellung showTimeTracking (data-show-time, timetracking.ts) */ ?>
+					<div class="inline-flex items-center" id="timeTrackingContainer">
+						<a href="<?= Link::getPageLink("time-tracking") ?>" class="time-chip" data-running="false" data-show-time="<?= $showTime ? "1" : "0" ?>" id="timeChip" title="Zeiterfassung" aria-label="Zeiterfassung">
+							<?= Icon::get("timer", 18) ?><span id="timeGlobal">00:00:00</span>
 						</a>
 					</div>
 

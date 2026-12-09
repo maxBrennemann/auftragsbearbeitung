@@ -383,7 +383,7 @@ function getTableConfig(): array
                 "user_id",
                 "started_at",
                 "stopped_at",
-                "is_pending",
+                "status",
                 "duration_ms",
                 "task",
                 "edit_log",

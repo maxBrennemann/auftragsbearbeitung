@@ -472,8 +472,8 @@ export const tableConfig = {
                 "label": "stopped_at"
             },
             {
-                "key": "is_pending",
-                "label": "is_pending"
+                "key": "status",
+                "label": "status"
             },
             {
                 "key": "duration_ms",
