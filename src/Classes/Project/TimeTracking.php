@@ -166,7 +166,7 @@ class TimeTracking
                     " . self::CUSTOMER_NAME_SQL . "
                 ) AS `assignment`,
                 a.name AS `activity`,
-                IF(t.is_billable = 1, 'ja', 'nein') AS `billable`,
+                IF(t.posten_id IS NOT NULL, 'übernommen', IF(t.is_billable = 1, 'ja', 'nein')) AS `billable`,
                 t.task AS `task`,
                 t.edit_log AS `edit`
             FROM user_timetracking t
@@ -291,6 +291,7 @@ class TimeTracking
     public function assign(int $id, array $assignment): void
     {
         $this->requireStatus($id, [self::STATUS_RUNNING, self::STATUS_PAUSED, self::STATUS_STOPPED]);
+        self::requireNotTransferred($id);
         $resolved = self::resolveAssignment($assignment);
 
         DBAccess::updateQuery("UPDATE user_timetracking
@@ -379,6 +380,21 @@ class TimeTracking
         ];
     }
 
+    /**
+     * Übernommene Einträge sind gesperrt, bis der Zeitposten im Auftrag gelöscht wird
+     */
+    public static function requireNotTransferred(int $id): void
+    {
+        $rows = DBAccess::selectQuery("SELECT t.posten_id, p.Auftragsnummer
+            FROM user_timetracking t
+            LEFT JOIN posten p ON p.Postennummer = t.posten_id
+            WHERE t.id = :id AND t.posten_id IS NOT NULL;", ["id" => $id]);
+
+        if (!empty($rows)) {
+            throw new \DomainException("Dieser Eintrag ist schon als Zeitposten in Auftrag {$rows[0]["Auftragsnummer"]} übernommen. Lösch zuerst den Posten dort, dann lässt er sich wieder ändern.");
+        }
+    }
+
     private static function nullableInt(mixed $value): ?int
     {
         return $value === null || $value === "" ? null : (int) $value;
@@ -397,7 +413,7 @@ class TimeTracking
         $resolved = $assignment !== null ? self::resolveAssignment($assignment) : null;
 
         if ($this->getActive() !== null) {
-            throw new \RuntimeException("Es läuft bereits eine Zeiterfassung.");
+            throw new \DomainException("Es läuft bereits eine Zeiterfassung.");
         }
 
         $now = time();
@@ -567,7 +583,7 @@ class TimeTracking
         }
 
         if (!in_array($rows[0]["status"], $allowed, true)) {
-            throw new \RuntimeException(match ($rows[0]["status"]) {
+            throw new \DomainException(match ($rows[0]["status"]) {
                 self::STATUS_PAUSED => "Die Zeiterfassung ist pausiert.",
                 self::STATUS_RUNNING => "Die Zeiterfassung läuft bereits.",
                 default => "Die Zeiterfassung ist bereits beendet.",

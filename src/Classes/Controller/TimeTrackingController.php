@@ -4,7 +4,9 @@ namespace Src\Classes\Controller;
 
 use Src\Classes\Project\Settings;
 use Src\Classes\Project\TimeTracking;
+use Src\Classes\Project\Auftrag;
 use Src\Classes\Project\TimeTrackingCatalog;
+use Src\Classes\Project\TimeTrackingTransfer;
 use Src\Classes\Project\User;
 use MaxBrennemann\PhpUtilities\DBAccess;
 use MaxBrennemann\PhpUtilities\JSONResponseHandler;
@@ -69,6 +71,12 @@ class TimeTrackingController
 
         if (!User::isAdmin() && (int) $timeTrackingUserId[0]["user_id"] !== $userId) {
             JSONResponseHandler::throwError(403, "Keine Berechtigung");
+        }
+
+        try {
+            TimeTracking::requireNotTransferred($id);
+        } catch (\DomainException $e) {
+            JSONResponseHandler::throwError(409, $e->getMessage());
         }
 
         // Abschnitte werden per Fremdschlüssel mitgelöscht
@@ -228,6 +236,71 @@ class TimeTrackingController
     }
 
     /**
+     * Offene (abrechenbare, noch nicht übernommene) Zeiten eines Auftrags und der Standardsatz
+     */
+    public static function getOrderEntries(): void
+    {
+        self::forCurrentUser();
+        $orderId = self::requireOrder();
+
+        JSONResponseHandler::sendResponse([
+            "entries" => TimeTrackingTransfer::getOpenEntries($orderId),
+            "defaultWage" => TimeTrackingTransfer::getDefaultWage(),
+        ]);
+    }
+
+    /**
+     * Übernimmt Einträge als Zeitposten (je Tätigkeit einer).
+     * Erwartet entryIds, groups [{activityId, wage, description}] und addToInvoice.
+     */
+    public static function transferToOrder(): void
+    {
+        $orderId = self::requireOrder();
+
+        $entryIds = Tools::get("entryIds");
+        $entryIds = is_array($entryIds) ? array_map("intval", array_filter($entryIds, "is_numeric")) : [];
+
+        $groups = [];
+        $rawGroups = Tools::get("groups");
+        foreach (is_array($rawGroups) ? $rawGroups : [] as $group) {
+            if (!is_array($group)) {
+                continue;
+            }
+            $wage = str_replace(",", ".", trim((string) ($group["wage"] ?? "")));
+            if (!is_numeric($wage)) {
+                JSONResponseHandler::throwError(422, "Der Stundensatz muss eine Zahl sein.");
+            }
+            $activityId = $group["activityId"] ?? null;
+            $groups[] = [
+                "activityId" => is_numeric($activityId) && (int) $activityId > 0 ? (int) $activityId : null,
+                "wage" => (float) $wage,
+                "description" => (string) ($group["description"] ?? ""),
+            ];
+        }
+        $addToInvoice = self::optionalBool("addToInvoice") ?? true;
+
+        self::run(function () use ($orderId, $entryIds, $groups, $addToInvoice) {
+            $itemIds = TimeTrackingTransfer::transfer($orderId, $entryIds, $groups, $addToInvoice);
+            return [
+                "status" => "success",
+                "itemIds" => $itemIds,
+                "price" => (new Auftrag($orderId))->preisBerechnen(),
+            ];
+        });
+    }
+
+    private static function requireOrder(): int
+    {
+        $orderId = (int) Tools::get("orderId");
+        $order = DBAccess::selectQuery("SELECT Auftragsnummer FROM auftrag WHERE Auftragsnummer = :id;", ["id" => $orderId]);
+        if (empty($order)) {
+            JSONResponseHandler::returnNotFound("Auftrag nicht gefunden");
+        }
+
+        return $orderId;
+    }
+
+    /**
      * @return array{customerId: ?int, orderId: ?int, projectId: ?int, activityId: ?int, billable: ?bool}
      */
     private static function readAssignment(): array
@@ -287,7 +360,7 @@ class TimeTrackingController
             JSONResponseHandler::returnNotFound($e->getMessage());
         } catch (\InvalidArgumentException $e) {
             JSONResponseHandler::throwError(422, $e->getMessage());
-        } catch (\RuntimeException $e) {
+        } catch (\DomainException $e) {
             JSONResponseHandler::throwError(409, $e->getMessage());
         }
 

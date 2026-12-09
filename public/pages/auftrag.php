@@ -276,6 +276,18 @@ try {
 				<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3" id="noteContainer"></div>
 			</section>
 
+			<!-- erfasste Zeiten (Zeiterfassung) als Zeitposten übernehmen; Inhalt aus auftrag/timeTransfer.ts -->
+			<section class="defCont col-span-6" id="timeTransfer">
+				<div class="section-head">
+					<h2 class="section-title">Erfasste Zeiten</h2>
+					<div class="flex flex-wrap items-center gap-3">
+						<span class="section-meta">abrechenbar, noch nicht übernommen</span>
+						<button type="button" class="btn-secondary" id="startOrderTimer"><?= Icon::get("timer") ?>Zeit für diesen Auftrag starten</button>
+					</div>
+				</div>
+				<div id="timeTransferContent"></div>
+			</section>
+
 			<section class="defCont col-span-6">
 				<div class="section-head">
 					<h2 class="section-title">Zeiten, Produkte und Kosten</h2>

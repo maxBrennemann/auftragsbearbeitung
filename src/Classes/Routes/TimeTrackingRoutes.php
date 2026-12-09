@@ -15,6 +15,7 @@ class TimeTrackingRoutes extends Routes
      * @uses \Src\Classes\Controller\TimeTrackingController::getOptions()
      * @uses \Src\Classes\Controller\TimeTrackingController::getActivities()
      * @uses \Src\Classes\Controller\TimeTrackingController::getProjects()
+     * @uses \Src\Classes\Controller\TimeTrackingController::getOrderEntries()
      */
     protected static $getRoutes = [
         "/time-tracking/current-user" => [\Src\Classes\Controller\TimeTrackingController::class, "showTimeTracking"],
@@ -23,6 +24,7 @@ class TimeTrackingRoutes extends Routes
         "/time-tracking/options" => [\Src\Classes\Controller\TimeTrackingController::class, "getOptions"],
         "/time-tracking/activities" => [\Src\Classes\Controller\TimeTrackingController::class, "getActivities"],
         "/time-tracking/projects" => [\Src\Classes\Controller\TimeTrackingController::class, "getProjects"],
+        "/time-tracking/order/{orderId}" => [\Src\Classes\Controller\TimeTrackingController::class, "getOrderEntries"],
         "/time-tracking/{id}" => [\Src\Classes\Controller\TimeTrackingController::class, "showTimeTracking"],
     ];
 
@@ -36,6 +38,7 @@ class TimeTrackingRoutes extends Routes
      * @uses \Src\Classes\Controller\TimeTrackingController::assignEntry()
      * @uses \Src\Classes\Controller\TimeTrackingController::saveActivity()
      * @uses \Src\Classes\Controller\TimeTrackingController::saveProject()
+     * @uses \Src\Classes\Controller\TimeTrackingController::transferToOrder()
      */
     protected static $postRoutes = [
         "/time-tracking/add" => [\Src\Classes\Controller\TimeTrackingController::class, "addEntry"],
@@ -47,6 +50,7 @@ class TimeTrackingRoutes extends Routes
         "/time-tracking/{id}/assign" => [\Src\Classes\Controller\TimeTrackingController::class, "assignEntry"],
         "/time-tracking/activities" => [\Src\Classes\Controller\TimeTrackingController::class, "saveActivity"],
         "/time-tracking/projects" => [\Src\Classes\Controller\TimeTrackingController::class, "saveProject"],
+        "/time-tracking/order/{orderId}/transfer" => [\Src\Classes\Controller\TimeTrackingController::class, "transferToOrder"],
     ];
 
     /**

@@ -880,6 +880,16 @@ const updatePrice = (price: number | null | undefined): void => {
     el.innerText = formatEur(price);
 }
 
+/**
+ * Von außen angelegte Posten (z. B. übernommene Zeiten aus der Zeiterfassung):
+ * Summe setzen, Tabelle neu laden und itemsChanged auslösen
+ */
+export const refreshItems = (price: number | null | undefined): void => {
+    updatePrice(price);
+    reloadTable();
+    notifyItemsChanged();
+}
+
 export const initInvoiceItems = (orderId = 0, type: string = "order"): void => {
     itemsConf.orderId = orderId;
     config.type = type;
