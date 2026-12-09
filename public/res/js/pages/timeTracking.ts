@@ -5,11 +5,10 @@ import { Pause, Play } from "lucide";
 import { notifyFailure } from "../classes/feedback";
 import { loader } from "../classes/helpers";
 import { icon } from "../classes/icon";
-import { addRow, clearRows, renderTable } from "../classes/table";
 import { type ActiveTimer, formatDuration, getActiveTimer, getElapsedMs, loadActiveTimer, onTimerChange, refreshActiveTimer, setActiveTimer } from "../classes/timetracking";
 import { TimeAssignmentForm } from "../timetracking/assignment";
+import { initReport, loadOpenTime, reloadReport } from "../timetracking/report";
 import { FunctionMap } from "../types/types";
-import { Url } from "../utils/url";
 
 const fnNames = {} as FunctionMap;
 
@@ -44,7 +43,8 @@ const init = async () => {
         }
     });
 
-    getTimeTrackingEntries();
+    const report = document.getElementById("timeReport");
+    initReport(Number(report?.dataset.userId ?? 0));
 }
 
 const renderControls = (timer: ActiveTimer) => {
@@ -137,13 +137,8 @@ fnNames.click_sendTimeTracking = async () => {
     refs.getTask.value = "";
     closeTaskDialog();
 
-    const table = document.querySelector("#timeTrackingTable table");
-    if (data.entry && table) {
-        addRow(data.entry, table, {
-            "hide": ["id"],
-            "hideOptions": ["addRow", "check", "move", "add"],
-        });
-    }
+    reloadReport();
+    loadOpenTime();
 }
 
 fnNames.click_cancelTimeTracking = () => {
@@ -175,149 +170,6 @@ fnNames.click_pauseCurrentTracking = async () => {
         action === "pause" ? "Die Zeiterfassung konnte nicht pausiert werden." : "Die Zeiterfassung konnte nicht fortgesetzt werden.",
     );
     if (data) setActiveTimer(data.timer);
-}
-
-fnNames.write_selectDates = () => {
-    const dateInputs = document.querySelectorAll(".timeDates") as NodeListOf<HTMLInputElement>;
-    const startDate = dateInputs[0].value;
-    const stopDate = dateInputs[1].value;
-
-    Url.updateQuery({
-        "start": startDate,
-        "stop": stopDate,
-    });
-
-    updateTable({
-        "start": startDate,
-        "stop": stopDate,
-    });
-}
-
-fnNames.click_selectEntries = async (e) => {
-    const el = e.currentTarget;
-    const value = el.dataset.value;
-
-    // gewählten Zeitraum in der Button-Gruppe markieren
-    document.querySelectorAll<HTMLButtonElement>('[data-fun="selectEntries"]').forEach(btn => {
-        btn.classList.toggle("is-active", btn === el);
-        btn.setAttribute("aria-pressed", String(btn === el));
-    });
-
-    const options = {
-        "start": "",
-        "stop": "",
-    };
-    const today = new Date().toISOString().slice(0, 10);
-
-    switch (value) {
-        case "all":
-            break;
-        case "today":
-            options.start = today;
-            options.stop = today;
-            break;
-        case "week":
-            options.start = getFirstDayOfWeek();
-            options.stop = today;
-            break;
-        case "month":
-            options.start = getFirstDayOfMonth();
-            options.stop = today;
-            break;
-    }
-
-    Url.updateQuery({
-        "start": options.start,
-        "stop": options.stop,
-    });
-
-    updateTable(options);
-}
-
-const updateTable = async (options: any) => {
-    const data = await ajax.get(`/api/v1/time-tracking/current-user`, options);
-    const table = document.getElementById("timeTrackingTable");
-    clearRows(table);
-    const columnConfig = {
-        "hide": ["id"],
-        "hideOptions": ["addRow", "check", "move", "add"],
-    };
-    data.data.forEach((row: any) => {
-        addRow(row, table, columnConfig);
-    });
-}
-
-const getFirstDayOfWeek = (date = new Date()) => {
-    const dayOfWeek = date.getDay();
-    const firstDay = new Date(date);
-    firstDay.setDate(date.getDate() - dayOfWeek + (dayOfWeek === 0 ? -6 : 1));
-    return firstDay.toISOString().split('T')[0];
-}
-
-const getFirstDayOfMonth = (date = new Date()) => {
-    const day = new Date(date.getFullYear(), date.getMonth(), 1);
-    return day.toISOString().split("T")[0];
-}
-
-const getTimeTrackingEntries = async () => {
-    const data = await ajax.get(`/api/v1/time-tracking/current-user`);
-    const headers = [
-        {
-            "key": "start",
-            "label": "Beginn",
-        },
-        {
-            "key": "stop",
-            "label": "Ende",
-        },
-        {
-            "key": "time",
-            "label": "Zeit",
-        },
-        {
-            "key": "date",
-            "label": "Datum",
-        },
-        {
-            "key": "assignment",
-            "label": "Zuordnung",
-        },
-        {
-            "key": "activity",
-            "label": "Tätigkeit",
-        },
-        {
-            "key": "billable",
-            "label": "Abrechenbar",
-        },
-        {
-            "key": "task",
-            "label": "Aufgabe",
-        },
-        {
-            "key": "edit",
-            "label": "Bearbeitungsnotiz",
-        },
-    ];
-    const options = {
-        "hide": ["id"],
-        "hideOptions": ["addRow", "check", "move", "add"],
-    };
-    const timeTrackingTable = renderTable("timeTrackingTable", headers, data.data, options);
-
-    if (!timeTrackingTable) {
-        return;
-    }
-
-    timeTrackingTable.addEventListener("rowDelete", async (event: any) => {
-        const data = event.detail;
-        const id = data.id;
-
-        const status = await ajax.delete(`/api/v1/time-tracking/${id}`);
-        if (status.data.message == "OK") {
-            data.row.remove();
-        }
-    });
 }
 
 loader(init);

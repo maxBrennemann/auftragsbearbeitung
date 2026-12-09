@@ -16,6 +16,9 @@ class TimeTrackingRoutes extends Routes
      * @uses \Src\Classes\Controller\TimeTrackingController::getActivities()
      * @uses \Src\Classes\Controller\TimeTrackingController::getProjects()
      * @uses \Src\Classes\Controller\TimeTrackingController::getOrderEntries()
+     * @uses \Src\Classes\Controller\TimeTrackingController::getReport()
+     * @uses \Src\Classes\Controller\TimeTrackingController::getReportOptions()
+     * @uses \Src\Classes\Controller\TimeTrackingController::getOpenTime()
      */
     protected static $getRoutes = [
         "/time-tracking/current-user" => [\Src\Classes\Controller\TimeTrackingController::class, "showTimeTracking"],
@@ -25,6 +28,9 @@ class TimeTrackingRoutes extends Routes
         "/time-tracking/activities" => [\Src\Classes\Controller\TimeTrackingController::class, "getActivities"],
         "/time-tracking/projects" => [\Src\Classes\Controller\TimeTrackingController::class, "getProjects"],
         "/time-tracking/order/{orderId}" => [\Src\Classes\Controller\TimeTrackingController::class, "getOrderEntries"],
+        "/time-tracking/report" => [\Src\Classes\Controller\TimeTrackingController::class, "getReport"],
+        "/time-tracking/report-options" => [\Src\Classes\Controller\TimeTrackingController::class, "getReportOptions"],
+        "/time-tracking/open" => [\Src\Classes\Controller\TimeTrackingController::class, "getOpenTime"],
         "/time-tracking/{id}" => [\Src\Classes\Controller\TimeTrackingController::class, "showTimeTracking"],
     ];
 

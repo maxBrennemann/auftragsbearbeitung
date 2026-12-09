@@ -6,6 +6,7 @@ use Src\Classes\Project\Settings;
 use Src\Classes\Project\TimeTracking;
 use Src\Classes\Project\Auftrag;
 use Src\Classes\Project\TimeTrackingCatalog;
+use Src\Classes\Project\TimeTrackingReport;
 use Src\Classes\Project\TimeTrackingTransfer;
 use Src\Classes\Project\User;
 use MaxBrennemann\PhpUtilities\DBAccess;
@@ -233,6 +234,68 @@ class TimeTrackingController
             self::optionalId("customerId"),
             self::optionalBool("archived") ?? false,
         ));
+    }
+
+    /**
+     * Auswertung mit Filtern (alle Mitarbeiter sichtbar): Einträge, Summen, Gruppen, Arbeitszeit
+     */
+    public static function getReport(): void
+    {
+        $userId = User::getCurrentUserId();
+        self::forCurrentUser();
+
+        $status = (string) Tools::get("status");
+        $groupBy = (string) Tools::get("groupBy");
+        $filters = [
+            "from" => self::optionalDate("from"),
+            "to" => self::optionalDate("to"),
+            "userId" => self::optionalId("userId"),
+            "customerId" => self::optionalId("customerId"),
+            "projectId" => self::optionalId("projectId"),
+            "activityId" => self::optionalId("activityId"),
+            "status" => in_array($status, TimeTrackingReport::STATUSES, true) ? $status : "all",
+        ];
+
+        $report = TimeTrackingReport::getReport(
+            $filters,
+            in_array($groupBy, TimeTrackingReport::GROUPINGS, true) ? $groupBy : "customer",
+            $userId,
+        );
+
+        // Name des gefilterten Kunden, damit der Filter nach einem Neuladen (Kunde nur als Nummer in der URL) lesbar ist
+        $customerName = null;
+        if ($filters["customerId"] !== null) {
+            $customer = DBAccess::selectQuery("SELECT " . TimeTracking::CUSTOMER_NAME_SQL . " AS name FROM kunde k WHERE k.Kundennummer = :id;", ["id" => $filters["customerId"]]);
+            $customerName = $customer[0]["name"] ?? null;
+        }
+
+        JSONResponseHandler::sendResponse($report + ["customerName" => $customerName]);
+    }
+
+    /**
+     * abrechenbare, noch nicht übernommene Stunden über alle Zeiträume
+     */
+    public static function getOpenTime(): void
+    {
+        self::forCurrentUser();
+        JSONResponseHandler::sendResponse(TimeTrackingReport::getOpen());
+    }
+
+    public static function getReportOptions(): void
+    {
+        self::forCurrentUser();
+        JSONResponseHandler::sendResponse(TimeTrackingReport::getFilterOptions());
+    }
+
+    /** Datum im Format JJJJ-MM-TT oder null */
+    private static function optionalDate(string $key): ?string
+    {
+        $value = Tools::get($key);
+        if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+            return null;
+        }
+
+        return $value;
     }
 
     /**

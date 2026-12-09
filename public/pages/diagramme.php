@@ -65,7 +65,7 @@ $chartSheet = function (string $id, string $title, string $unit, string $height 
 	<p id="legacyCutoffText"></p>
 </div>
 
-<div class="mx-2.5 mb-2.5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 bg-sheet border border-line-soft rounded-control overflow-hidden">
+<div class="mx-2.5 mb-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 bg-sheet border border-line-soft rounded-control overflow-hidden">
 	<div class="kpi kpi-main">
 		<span class="kpi-label">Umsatz netto</span>
 		<span class="kpi-value" id="kpiRevenue">–</span>
@@ -85,6 +85,12 @@ $chartSheet = function (string $id, string $title, string $unit, string $height 
 		<span class="kpi-label">Offene Rechnungen</span>
 		<span class="kpi-value" id="kpiOpenInvoices">–</span>
 		<span class="kpi-delta" id="kpiOpenInvoicesDetail"></span>
+	</div>
+	<!-- unabhängig vom Zeitraum: abrechenbare Zeiten, die noch nicht als Zeitposten übernommen sind -->
+	<div class="kpi">
+		<span class="kpi-label">Offene Stunden</span>
+		<span class="kpi-value" id="kpiOpenTime">–</span>
+		<span class="kpi-delta" id="kpiOpenTimeDetail"></span>
 	</div>
 </div>
 
