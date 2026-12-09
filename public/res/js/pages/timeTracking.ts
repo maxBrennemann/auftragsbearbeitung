@@ -26,13 +26,44 @@ const refs = {
 /** während einer Anfrage sind die Bedienelemente gesperrt, damit nichts doppelt abgeschickt wird */
 let busy = false;
 
-const assignment = new TimeAssignmentForm();
+/** Timer, dessen Zuordnung zuletzt in die Felder übernommen wurde */
+let shownTimerId: number | null = null;
+
+/* Zuordnung über dem Timer: ohne laufenden Timer nur Vorauswahl für den nächsten Start, sonst sofort gespeichert */
+const assignment = new TimeAssignmentForm(document.getElementById("timeAssignment") as HTMLElement, () => saveAssignment());
+
+const saveAssignment = async () => {
+    const timer = getActiveTimer();
+    if (timer === null) return;
+
+    const r = await ajax.post<{ timer: ActiveTimer }>(`/api/v1/time-tracking/${timer.id}/assign`, assignment.getValue());
+    if (!r.success) {
+        notifyFailure(r, "Die Zuordnung konnte nicht gespeichert werden.");
+        // Felder wieder auf den gespeicherten Stand bringen
+        shownTimerId = null;
+        showTimerAssignment(getActiveTimer());
+        return;
+    }
+    // gleiche Timer-ID: die Felder bleiben, wie der Nutzer sie gesetzt hat
+    setActiveTimer(r.data.timer);
+}
+
+/** übernimmt die Zuordnung eines (anderen) Timers in die Felder, z. B. nach dem Laden oder von einem anderen Gerät */
+const showTimerAssignment = (timer: ActiveTimer) => {
+    if (timer === null) {
+        shownTimerId = null;
+        return;
+    }
+    if (timer.id === shownTimerId) return;
+    shownTimerId = timer.id;
+    assignment.setValue(timer);
+}
 
 const init = async () => {
     addBindings(fnNames);
 
     onTimerChange(renderControls);
-    onTimerChange(timer => assignment.showTimer(timer));
+    onTimerChange(showTimerAssignment);
     renderControls(getActiveTimer());
     await assignment.init();
     loadActiveTimer();

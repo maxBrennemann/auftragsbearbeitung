@@ -11,6 +11,7 @@ class TimeTrackingRoutes extends Routes
      *
      * @uses \Src\Classes\Controller\TimeTrackingController::showTimeTracking()
      * @uses \Src\Classes\Controller\TimeTrackingController::showTimeTrackingOverview()
+     * @uses \Src\Classes\Controller\TimeTrackingController::getEntry()
      * @uses \Src\Classes\Controller\TimeTrackingController::getActiveEntry()
      * @uses \Src\Classes\Controller\TimeTrackingController::getOptions()
      * @uses \Src\Classes\Controller\TimeTrackingController::getActivities()
@@ -31,12 +32,13 @@ class TimeTrackingRoutes extends Routes
         "/time-tracking/report" => [\Src\Classes\Controller\TimeTrackingController::class, "getReport"],
         "/time-tracking/report-options" => [\Src\Classes\Controller\TimeTrackingController::class, "getReportOptions"],
         "/time-tracking/open" => [\Src\Classes\Controller\TimeTrackingController::class, "getOpenTime"],
-        "/time-tracking/{id}" => [\Src\Classes\Controller\TimeTrackingController::class, "showTimeTracking"],
+        "/time-tracking/{id}" => [\Src\Classes\Controller\TimeTrackingController::class, "getEntry"],
     ];
 
     /**
      * @uses \Src\Classes\Controller\TimeTrackingController::addEntry()
      * @uses \Src\Classes\Controller\TimeTrackingController::startTimer()
+     * @uses \Src\Classes\Controller\TimeTrackingController::createEntry()
      * @uses \Src\Classes\Controller\TimeTrackingController::pauseTimer()
      * @uses \Src\Classes\Controller\TimeTrackingController::resumeTimer()
      * @uses \Src\Classes\Controller\TimeTrackingController::stopTimer()
@@ -49,6 +51,7 @@ class TimeTrackingRoutes extends Routes
     protected static $postRoutes = [
         "/time-tracking/add" => [\Src\Classes\Controller\TimeTrackingController::class, "addEntry"],
         "/time-tracking/start" => [\Src\Classes\Controller\TimeTrackingController::class, "startTimer"],
+        "/time-tracking/entries" => [\Src\Classes\Controller\TimeTrackingController::class, "createEntry"],
         "/time-tracking/{id}/pause" => [\Src\Classes\Controller\TimeTrackingController::class, "pauseTimer"],
         "/time-tracking/{id}/resume" => [\Src\Classes\Controller\TimeTrackingController::class, "resumeTimer"],
         "/time-tracking/{id}/stop" => [\Src\Classes\Controller\TimeTrackingController::class, "stopTimer"],
@@ -67,7 +70,7 @@ class TimeTrackingRoutes extends Routes
     protected static $putRoutes = [
         "/time-tracking/activities/{id}" => [\Src\Classes\Controller\TimeTrackingController::class, "saveActivity"],
         "/time-tracking/projects/{id}" => [\Src\Classes\Controller\TimeTrackingController::class, "saveProject"],
-        "time-tracking/{id}" => [\Src\Classes\Controller\TimeTrackingController::class, "editEntry"],
+        "/time-tracking/{id}" => [\Src\Classes\Controller\TimeTrackingController::class, "editEntry"],
     ];
 
     /**

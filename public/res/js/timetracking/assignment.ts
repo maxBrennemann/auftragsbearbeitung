@@ -2,17 +2,28 @@ import { ajax } from "js-classes/ajax";
 
 import { createCustomerPicker, type CustomerPicker, type PickedCustomer } from "../classes/customerPicker";
 import { notifyFailure } from "../classes/feedback";
-import { type ActiveTimer, type TimeAssignment, getActiveTimer, setActiveTimer } from "../classes/timetracking";
+import { type TimeAssignment } from "../classes/timetracking";
 
 type Activity = { id: number; name: string; hourlyRate: number | null; billable: boolean };
 type Project = { id: number; name: string; customerId: number | null; customerName: string | null };
 type OpenOrder = { id: number; title: string; customerId: number; customerName: string | null };
 type Options = { activities: Activity[]; projects: Project[]; orders: OpenOrder[] };
 
+/** Zuordnung mit den Namen dazu; die Namen braucht es, wenn ein Wert nicht (mehr) in den Auswahllisten steht */
+export type AssignmentWithNames = TimeAssignment & {
+    customerName?: string | null;
+    orderTitle?: string | null;
+    projectName?: string | null;
+    activityName?: string | null;
+};
+
 /**
- * Zuordnung auf der Zeiterfassungsseite: Kunde, Auftrag, Projekt, Tätigkeit, abrechenbar.
- * Ohne laufenden Timer ist das nur die Vorauswahl für den nächsten Start;
- * läuft ein Timer, wird jede Änderung sofort an ihm gespeichert.
+ * Felder für die Zuordnung (Kunde, Auftrag, Projekt, Tätigkeit, abrechenbar) innerhalb von root,
+ * gefunden über data-assign="customer|order|project|activity|billable".
+ * Genutzt für den Timer und im Dialog „Eintrag bearbeiten“; onChange meldet jede Änderung durch den Nutzer.
+ *
+ * Abhängigkeiten: ein Auftrag oder ein Projekt mit Kunde setzt den Kunden, ein Kunde filtert
+ * Aufträge und Projekte, „abrechenbar“ folgt der Tätigkeit (bzw. ob ein Kunde dran hängt).
  */
 export class TimeAssignmentForm {
     private customer: CustomerPicker;
@@ -22,25 +33,21 @@ export class TimeAssignmentForm {
     private billable: HTMLInputElement;
 
     private options: Options = { activities: [], projects: [], orders: [] };
-    /** Timer, dessen Zuordnung zuletzt in die Felder übernommen wurde */
-    private shownTimerId: number | null = null;
-    /** Text für Kunde, Auftrag, Projekt eines Timers, falls sie nicht (mehr) in den offenen Listen stehen */
-    private extraOrder: OpenOrder | null = null;
+    /** Werte des gesetzten Eintrags, die nicht in den Listen stehen (archiviert, schon abgerechnet) */
+    private extra: { order: OpenOrder | null; project: Project | null; activity: Activity | null } = { order: null, project: null, activity: null };
 
-    constructor() {
-        this.order = document.getElementById("ttOrder") as HTMLSelectElement;
-        this.project = document.getElementById("ttProject") as HTMLSelectElement;
-        this.activity = document.getElementById("ttActivity") as HTMLSelectElement;
-        this.billable = document.getElementById("ttBillable") as HTMLInputElement;
-        this.customer = createCustomerPicker(
-            document.getElementById("ttCustomer") as HTMLInputElement,
-            customer => this.onCustomerChange(customer),
-        );
+    constructor(root: HTMLElement, private onChange: () => void = () => {}) {
+        const field = <T extends HTMLElement>(name: string) => root.querySelector(`[data-assign="${name}"]`) as T;
+        this.order = field<HTMLSelectElement>("order");
+        this.project = field<HTMLSelectElement>("project");
+        this.activity = field<HTMLSelectElement>("activity");
+        this.billable = field<HTMLInputElement>("billable");
+        this.customer = createCustomerPicker(field<HTMLInputElement>("customer"), customer => this.onCustomerChange(customer));
 
         this.order.addEventListener("change", () => this.onOrderChange());
         this.project.addEventListener("change", () => this.onProjectChange());
         this.activity.addEventListener("change", () => this.onActivityChange());
-        this.billable.addEventListener("change", () => this.save());
+        this.billable.addEventListener("change", () => this.onChange());
     }
 
     async init() {
@@ -58,29 +65,30 @@ export class TimeAssignmentForm {
         };
     }
 
-    /** wird bei jeder Timer-Änderung aufgerufen; übernimmt die Zuordnung nur, wenn ein anderer Timer angezeigt wird */
-    async showTimer(timer: ActiveTimer) {
-        if (timer === null) {
-            this.shownTimerId = null;
-            return;
-        }
-        if (timer.id === this.shownTimerId) return;
-        this.shownTimerId = timer.id;
-
-        this.extraOrder = timer.orderId !== null && timer.customerId !== null
-            ? { id: timer.orderId, title: timer.orderTitle ?? "", customerId: timer.customerId, customerName: timer.customerName }
-            : null;
-        this.customer.setValue(timer.customerId !== null ? { id: timer.customerId, name: timer.customerName ?? `Kunde ${timer.customerId}` } : null);
+    /** Felder auf eine gespeicherte Zuordnung setzen (löst onChange nicht aus) */
+    async setValue(value: AssignmentWithNames) {
+        this.extra = {
+            order: value.orderId !== null && value.customerId !== null
+                ? { id: value.orderId, title: value.orderTitle ?? "", customerId: value.customerId, customerName: value.customerName ?? null }
+                : null,
+            project: value.projectId !== null && value.projectName
+                ? { id: value.projectId, name: value.projectName, customerId: null, customerName: null }
+                : null,
+            activity: value.activityId !== null && value.activityName
+                ? { id: value.activityId, name: value.activityName, hourlyRate: null, billable: value.billable }
+                : null,
+        };
+        this.customer.setValue(value.customerId !== null ? { id: value.customerId, name: value.customerName ?? `Kunde ${value.customerId}` } : null);
         await this.loadOptions();
 
-        this.order.value = timer.orderId !== null ? String(timer.orderId) : "";
-        this.project.value = timer.projectId !== null ? String(timer.projectId) : "";
-        this.activity.value = timer.activityId !== null ? String(timer.activityId) : "";
-        this.billable.checked = timer.billable;
+        this.order.value = value.orderId !== null ? String(value.orderId) : "";
+        this.project.value = value.projectId !== null ? String(value.projectId) : "";
+        this.activity.value = value.activityId !== null ? String(value.activityId) : "";
+        this.billable.checked = value.billable;
     }
 
     private async onCustomerChange(customer: PickedCustomer) {
-        this.extraOrder = null;
+        this.extra.order = null;
         await this.loadOptions();
 
         // Kunde entfernt: Auftrag und Kundenprojekt hängen an ihm, also mit entfernen
@@ -90,7 +98,7 @@ export class TimeAssignmentForm {
             if (project?.customerId) this.project.value = "";
         }
         this.defaultBillable();
-        this.save();
+        this.onChange();
     }
 
     private async onOrderChange() {
@@ -103,7 +111,7 @@ export class TimeAssignmentForm {
             await this.loadOptions();
         }
         this.defaultBillable();
-        this.save();
+        this.onChange();
     }
 
     private async onProjectChange() {
@@ -115,36 +123,18 @@ export class TimeAssignmentForm {
             await this.loadOptions();
         }
         this.defaultBillable();
-        this.save();
+        this.onChange();
     }
 
     private onActivityChange() {
         this.defaultBillable();
-        this.save();
+        this.onChange();
     }
 
     /** Vorgabe für "abrechenbar": von der Tätigkeit, ohne Tätigkeit abrechenbar, sobald ein Kunde dran hängt */
     private defaultBillable() {
         const activity = this.options.activities.find(a => a.id === this.selectedId(this.activity));
         this.billable.checked = activity ? activity.billable : this.customer.getValue() !== null;
-    }
-
-    /** speichert die Zuordnung am laufenden Timer; ohne Timer bleibt sie Vorauswahl */
-    private async save() {
-        const timer = getActiveTimer();
-        if (timer === null) return;
-
-        const r = await ajax.post<{ timer: ActiveTimer }>(`/api/v1/time-tracking/${timer.id}/assign`, this.getValue());
-        if (!r.success) {
-            notifyFailure(r, "Die Zuordnung konnte nicht gespeichert werden.");
-            // Felder wieder auf den gespeicherten Stand bringen
-            this.shownTimerId = null;
-            this.showTimer(getActiveTimer());
-            return;
-        }
-
-        // gleiche Timer-ID: showTimer überschreibt die Felder nicht
-        setActiveTimer(r.data.timer);
     }
 
     /** lädt die Listen (für den gewählten Kunden gefiltert) und behält die Auswahl, wo sie noch passt */
@@ -157,21 +147,20 @@ export class TimeAssignmentForm {
         }
         this.options = r.data;
 
-        const orders = [...r.data.orders];
-        if (this.extraOrder && !orders.some(o => o.id === this.extraOrder?.id)) {
-            orders.unshift(this.extraOrder);
-        }
+        const orders = withExtra(r.data.orders, this.extra.order);
+        const projects = withExtra(r.data.projects, this.extra.project);
+        const activities = withExtra(r.data.activities, this.extra.activity);
 
         this.fill(this.order, "kein Auftrag", orders.map(o => ({
             value: o.id,
             label: customerId ? `${o.id} · ${o.title}` : `${o.id} · ${o.title} · ${o.customerName ?? ""}`,
             data: { customerId: String(o.customerId), customerName: o.customerName ?? "" },
         })));
-        this.fill(this.project, "kein Projekt", r.data.projects.map(p => ({
+        this.fill(this.project, "kein Projekt", projects.map(p => ({
             value: p.id,
-            label: p.customerId === null ? `${p.name} (intern)` : `${p.name} · ${p.customerName ?? ""}`,
+            label: p === this.extra.project ? p.name : p.customerId === null ? `${p.name} (intern)` : `${p.name} · ${p.customerName ?? ""}`,
         })));
-        this.fill(this.activity, "keine Tätigkeit", r.data.activities.map(a => ({
+        this.fill(this.activity, "keine Tätigkeit", activities.map(a => ({
             value: a.id,
             label: a.name,
         })));
@@ -196,4 +185,9 @@ export class TimeAssignmentForm {
         const id = Number(select.value);
         return id > 0 ? id : null;
     }
+}
+
+/** fügt einen Wert vorn an, wenn er nicht schon in der Liste steht */
+const withExtra = <T extends { id: number }>(list: T[], extra: T | null): T[] => {
+    return extra && !list.some(item => item.id === extra.id) ? [extra, ...list] : list;
 }

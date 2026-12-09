@@ -6,6 +6,7 @@ use Src\Classes\Project\Settings;
 use Src\Classes\Project\TimeTracking;
 use Src\Classes\Project\Auftrag;
 use Src\Classes\Project\TimeTrackingCatalog;
+use Src\Classes\Project\TimeTrackingEntryEditor;
 use Src\Classes\Project\TimeTrackingReport;
 use Src\Classes\Project\TimeTrackingTransfer;
 use Src\Classes\Project\User;
@@ -48,12 +49,51 @@ class TimeTrackingController
         JSONResponseHandler::sendResponse($timeTracking->getFormattedEntry($id) ?? []);
     }
 
-    public static function editEntry(int $id): void
+    /**
+     * Eintrag für den Bearbeiten-Dialog (alle dürfen ansehen, lockedReason sagt, ob gespeichert werden darf)
+     */
+    public static function getEntry(): void
     {
-        $timeTracking = new TimeTracking(0);
-        /*if (!User::isAdmin() && !$timeTracking->isOwner($id)) {
-            return;
-        }*/
+        $userId = User::getCurrentUserId();
+        self::forCurrentUser();
+        $id = (int) Tools::get("id");
+
+        self::run(fn () => TimeTrackingEntryEditor::getDetail($id, $userId, User::isAdmin()));
+    }
+
+    /**
+     * Zeit nachtragen (für sich selbst): Datum, Abschnitte, Beschreibung und Zuordnung
+     */
+    public static function createEntry(): void
+    {
+        $userId = User::getCurrentUserId();
+        $segments = self::readSegments();
+        $date = (string) Tools::get("date");
+        $task = (string) Tools::get("task");
+        $assignment = self::readAssignment();
+
+        self::run(fn () => [
+            "status" => "success",
+            "id" => TimeTrackingEntryEditor::create($userId, $date, $segments, $task, $assignment),
+        ]);
+    }
+
+    /**
+     * Speichert Datum, Abschnitte, Beschreibung und Zuordnung eines beendeten Eintrags
+     */
+    public static function editEntry(): void
+    {
+        $userId = User::getCurrentUserId();
+        $id = (int) Tools::get("id");
+        $segments = self::readSegments();
+        $date = (string) Tools::get("date");
+        $task = (string) Tools::get("task");
+        $assignment = self::readAssignment();
+
+        self::run(function (TimeTracking $t) use ($id, $date, $segments, $task, $assignment, $userId) {
+            TimeTrackingEntryEditor::update($id, $date, $segments, $task, $assignment, $userId, User::isAdmin());
+            return ["status" => "success"];
+        });
     }
 
     public static function deleteEntry(): void
@@ -285,6 +325,22 @@ class TimeTrackingController
     {
         self::forCurrentUser();
         JSONResponseHandler::sendResponse(TimeTrackingReport::getFilterOptions());
+    }
+
+    /**
+     * @return array<int, array{start: string, stop: string}>
+     */
+    private static function readSegments(): array
+    {
+        $segments = [];
+        $rawSegments = Tools::get("segments");
+        foreach (is_array($rawSegments) ? $rawSegments : [] as $segment) {
+            if (is_array($segment)) {
+                $segments[] = ["start" => (string) ($segment["start"] ?? ""), "stop" => (string) ($segment["stop"] ?? "")];
+            }
+        }
+
+        return $segments;
     }
 
     /** Datum im Format JJJJ-MM-TT oder null */

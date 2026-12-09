@@ -71,15 +71,10 @@ const timeTracking = () => {
         ajax.put("/api/v1/settings/global-timetracking").then(r => {
             if (r.data?.status == "success") {
                 notification("", "success");
-                const el = document.getElementById("timeTrackingContainer") as HTMLElement;
-                if (r.data.display == "false") {
-                    el.classList.add("hidden");
-                    el.classList.remove("inline-flex");
-                } else {
-                    el.classList.remove("hidden");
-                    el.classList.add("inline-flex");
-                    timeGlobalListener();
-                }
+                // das Uhr-Symbol bleibt immer, nur die laufende Zeit wird ein- oder ausgeblendet
+                const chip = document.getElementById("timeChip");
+                if (chip) chip.dataset.showTime = r.data.display == "false" ? "0" : "1";
+                if (r.data.display != "false") timeGlobalListener();
             } else {
                 notifyFailure(r, "Die Einstellung konnte nicht gespeichert werden.");
             }

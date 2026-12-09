@@ -1,5 +1,6 @@
 <?php
 
+use Src\Classes\Link;
 use Src\Classes\Project\Icon;
 use Src\Classes\Project\User;
 
@@ -7,34 +8,34 @@ use Src\Classes\Project\User;
 <section class="defCont">
     <div class="section-head">
         <h2 class="section-title">Zeiterfassung</h2>
-        <span class="section-meta">die laufende Zeit erscheint auch oben in der Kopfzeile, wenn in den Einstellungen aktiviert</span>
+        <a class="section-meta link-primary" href="<?= Link::getPageLink("einstellungen") ?>#timeCatalogSettings">Tätigkeiten und Projekte verwalten</a>
     </div>
     <!-- Zuordnung: vor dem Start wählbar, während der Timer läuft wird jede Änderung sofort gespeichert -->
     <div class="flex flex-wrap items-end gap-4 mb-4" id="timeAssignment">
         <div class="field relative flex-1 min-w-48">
             <label class="field-label" for="ttCustomer">Kunde</label>
-            <input type="text" class="input-primary" id="ttCustomer" placeholder="Kunde suchen">
+            <input type="text" class="input-primary" id="ttCustomer" data-assign="customer" placeholder="Kunde suchen">
         </div>
         <label class="field flex-[1.3] min-w-56">
             <span class="field-label">Auftrag</span>
-            <select class="input-primary" id="ttOrder">
+            <select class="input-primary" id="ttOrder" data-assign="order">
                 <option value="">kein Auftrag</option>
             </select>
         </label>
         <label class="field flex-1 min-w-48">
             <span class="field-label">Projekt</span>
-            <select class="input-primary" id="ttProject">
+            <select class="input-primary" id="ttProject" data-assign="project">
                 <option value="">kein Projekt</option>
             </select>
         </label>
         <label class="field flex-1 min-w-44">
             <span class="field-label">Tätigkeit</span>
-            <select class="input-primary" id="ttActivity">
+            <select class="input-primary" id="ttActivity" data-assign="activity">
                 <option value="">keine Tätigkeit</option>
             </select>
         </label>
         <label class="inline-flex items-center gap-2 h-8 font-semibold">
-            <input type="checkbox" id="ttBillable">
+            <input type="checkbox" id="ttBillable" data-assign="billable">
             abrechenbar
         </label>
     </div>
@@ -56,7 +57,10 @@ use Src\Classes\Project\User;
 <section class="defCont" id="timeReport" data-user-id="<?= User::getCurrentUserId() ?>">
     <div class="section-head">
         <h2 class="section-title">Erfasste Zeiten</h2>
-        <span class="section-meta">alle Mitarbeiter, bearbeiten und löschen nur eigene</span>
+        <div class="flex flex-wrap items-center gap-3">
+            <span class="section-meta">alle Mitarbeiter, bearbeiten und löschen nur eigene</span>
+            <button type="button" class="btn-secondary" id="addEntry"><?= Icon::get("plus") ?>Zeit nachtragen</button>
+        </div>
     </div>
 
     <div class="flex flex-wrap items-end gap-4 mb-3">
@@ -180,3 +184,63 @@ use Src\Classes\Project\User;
         </div>
     </div>
 </div>
+
+<!-- Eintrag bearbeiten (timetracking/entryEditor.ts); natives <dialog>: Fokus bleibt im Dialog, Escape schließt -->
+<dialog id="editEntryDialog" class="m-auto w-[40rem] max-w-[calc(100%-2rem)] p-0 bg-white border border-line rounded-box shadow-xl backdrop:bg-white/75" aria-labelledby="editEntryTitle">
+    <form id="editEntryForm" novalidate>
+        <div class="p-4 flex flex-col gap-4">
+            <div>
+                <p class="section-title" id="editEntryTitle">Eintrag bearbeiten</p>
+                <p class="field-hint" id="editEntryOwner"></p>
+            </div>
+            <div class="note note-warn hidden" id="editEntryLocked">
+                <p class="note-head"><?= Icon::get("lock", 14) ?>Gesperrt</p>
+                <p id="editEntryLockedText"></p>
+            </div>
+            <div class="flex flex-wrap items-start gap-4">
+                <label class="field w-44">
+                    <span class="field-label">Datum</span>
+                    <input type="date" class="input-primary" name="date" required>
+                </label>
+                <div class="field flex-1 min-w-64">
+                    <span class="field-label">Arbeitszeit</span>
+                    <div class="flex flex-col gap-2" id="editSegments"></div>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <button type="button" class="btn-ghost btn-sm" id="editAddSegment"><?= Icon::get("plus") ?>Abschnitt nach einer Pause</button>
+                        <span class="text-sm font-semibold tabular-nums" id="editDuration"></span>
+                    </div>
+                </div>
+            </div>
+            <label class="field">
+                <span class="field-label">Beschreibung</span>
+                <input type="text" class="input-primary" name="task" maxlength="128">
+            </label>
+            <div class="grid gap-3 sm:grid-cols-2" id="editAssignment">
+                <div class="field relative">
+                    <label class="field-label" for="editCustomer">Kunde</label>
+                    <input type="text" class="input-primary" id="editCustomer" data-assign="customer" placeholder="Kunde suchen">
+                </div>
+                <label class="field">
+                    <span class="field-label">Auftrag</span>
+                    <select class="input-primary" data-assign="order"><option value="">kein Auftrag</option></select>
+                </label>
+                <label class="field">
+                    <span class="field-label">Projekt</span>
+                    <select class="input-primary" data-assign="project"><option value="">kein Projekt</option></select>
+                </label>
+                <label class="field">
+                    <span class="field-label">Tätigkeit</span>
+                    <select class="input-primary" data-assign="activity"><option value="">keine Tätigkeit</option></select>
+                </label>
+                <label class="inline-flex items-center gap-2 font-semibold">
+                    <input type="checkbox" data-assign="billable">
+                    abrechenbar
+                </label>
+            </div>
+        </div>
+        <div class="flex flex-row-reverse gap-2 px-4 py-3 border-t border-line-soft bg-[#f6f7f8] rounded-b-box">
+            <button type="submit" class="btn-primary" id="editEntrySave">Speichern</button>
+            <button type="button" class="btn-secondary" id="editEntryCancel">Abbrechen</button>
+        </div>
+    </form>
+</dialog>

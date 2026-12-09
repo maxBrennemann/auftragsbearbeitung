@@ -349,6 +349,7 @@ class TimeTrackingReport
             "activity" => (string) ($row["activity_name"] ?? ""),
             "billable" => $row["posten_id"] !== null ? "übernommen" : ((int) $row["is_billable"] === 1 ? "ja" : "nein"),
             "task" => (string) $row["task"],
+            "edit" => (string) ($row["edit_log"] ?? ""),
             "own" => (int) $row["user_id"] === $currentUserId,
         ];
     }

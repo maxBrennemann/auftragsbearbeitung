@@ -227,7 +227,7 @@ $sections = [
 <section class="defCont scroll-mt-28" id="timeTrackingSettings">
 	<div class="section-head">
 		<h2 class="section-title">Zeiterfassung</h2>
-		<span class="section-meta">gilt nur für dich</span>
+		<span class="section-meta">gilt nur für dich · <a class="link-primary" href="<?= Link::getPageLink("time-tracking") ?>">zur Zeiterfassung</a></span>
 	</div>
 	<div class="switchCont">
 		<?= TemplateController::getTemplate("inputSwitch", [
@@ -242,7 +242,7 @@ $sections = [
 <section class="defCont scroll-mt-28" id="timeCatalogSettings">
 	<div class="section-head">
 		<h2 class="section-title">Tätigkeiten und Projekte</h2>
-		<span class="section-meta">Auswahl in der Zeiterfassung, Änderungen werden sofort gespeichert</span>
+		<span class="section-meta">Auswahl in der <a class="link-primary" href="<?= Link::getPageLink("time-tracking") ?>">Zeiterfassung</a>, Änderungen werden sofort gespeichert</span>
 	</div>
 	<div class="grid gap-4 xl:grid-cols-2">
 		<div class="sheet">

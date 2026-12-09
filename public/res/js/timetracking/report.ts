@@ -6,6 +6,8 @@ import { escapeHtml, notifyFailure } from "../classes/feedback";
 import { renderTable } from "../classes/table";
 import { Url } from "../utils/url";
 
+import { openEntryCreator, openEntryEditor } from "./entryEditor";
+
 type Sums = { totalMs: number; billableMs: number; openMs: number; openValue: number };
 type Group = Sums & { key: string; label: string; orderId: number | null };
 type Workload = { userId: number; name: string; workedMs: number; maxHours: number | null };
@@ -70,6 +72,14 @@ export const initReport = async (currentUserId: number) => {
             state.groupBy = btn.dataset.group ?? "customer";
             markButtons("#reportGroupBy [data-group]", "group", state.groupBy);
             onFilterChange();
+        });
+    });
+
+    document.getElementById("addEntry")?.addEventListener("click", () => {
+        openEntryCreator(saved => {
+            if (!saved) return;
+            reloadReport();
+            loadOpenTime();
         });
     });
 
@@ -322,6 +332,7 @@ const entryHeaders = [
     { key: "activity", label: "Tätigkeit" },
     { key: "billable", label: "Abrechenbar" },
     { key: "task", label: "Beschreibung" },
+    { key: "edit", label: "Geändert" },
 ];
 
 const renderEntries = (entries: Entry[]) => {
@@ -336,8 +347,18 @@ const renderEntries = (entries: Entry[]) => {
     const rows = entries.map(entry => Object.fromEntries(Object.entries(entry).map(([k, v]) => [k, typeof v === "string" ? escapeHtml(v) : v])));
     const table = renderTable("timeTrackingTable", entryHeaders, rows, {
         hide: ["id", "own"],
-        hideOptions: ["addRow", "check", "move", "add", "edit"],
+        hideOptions: ["addRow", "check", "move", "add"],
         primaryKey: "id",
+    });
+
+    // fremde oder übernommene Einträge öffnet der Dialog nur zum Ansehen (mit Grund)
+    table?.addEventListener("rowEdit", (event: Event) => {
+        const id = Number((event as CustomEvent).detail.id);
+        openEntryEditor(id, saved => {
+            // neu zeichnen setzt auch den Bearbeiten-Knopf der Tabelle zurück
+            reloadReport();
+            if (saved) loadOpenTime();
+        });
     });
 
     table?.addEventListener("rowDelete", async (event: Event) => {

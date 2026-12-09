@@ -99,14 +99,17 @@ export const formatDuration = (ms: number): string => {
     return `${pad(hou)}:${pad(min)}:${pad(sec)}`;
 }
 
-/** Zeit-Chip in der Kopfzeile; nur sichtbar, wenn ein Timer läuft oder pausiert ist (CSS: .time-chip[data-running]) */
+/**
+ * Uhr-Symbol in der Kopfzeile: immer da (Link zur Zeiterfassung); mit eingeschalteter Anzeige
+ * (data-show-time="1") zeigt es die laufende Zeit (CSS: .time-chip[data-running])
+ */
 export const timeGlobalListener = () => {
-    const container = document.getElementById("timeTrackingContainer");
+    const chip = document.getElementById("timeChip");
     const displayTime = document.getElementById("timeGlobal");
-    if (!container || !displayTime) return;
+    if (!chip || !displayTime) return;
 
     // Anzeige in den Einstellungen ausgeschaltet: keine Anfrage nötig
-    if (container.classList.contains("hidden")) return;
+    if (chip.dataset.showTime !== "1") return;
 
     if (!listeners.includes(renderChip)) {
         onTimerChange(renderChip);
@@ -120,7 +123,7 @@ const renderChip = () => {
     if (!chip || !displayTime) return;
 
     chip.setAttribute("data-running", timer === null ? "false" : timer.status === "paused" ? "paused" : "true");
-    chip.title = timer?.status === "paused" ? "Zeiterfassung pausiert" : "Laufende Zeiterfassung";
+    chip.title = timer === null ? "Zeiterfassung" : timer.status === "paused" ? "Zeiterfassung pausiert" : "Laufende Zeiterfassung";
     displayTime.textContent = formatDuration(getElapsedMs());
 }
 
