@@ -387,6 +387,17 @@ const addEditBtn = (data, table, row, actionsCell, options) => {
     }
 }
 
+/* zeigt am Bearbeiten-Button einer Zeile, ob sie gerade bearbeitet wird (Speichern) oder nicht (Bearbeiten) */
+export const setRowEditState = (row: HTMLTableRowElement, editing: boolean): void => {
+    const editBtn = row.querySelector<HTMLButtonElement>("button[data-status]");
+    if (!editBtn) {
+        return;
+    }
+
+    editBtn.innerHTML = editing ? getSaveBtn() : getEditBtn();
+    editBtn.dataset.status = editing ? "save" : "edit";
+}
+
 const addDeleteBtn = (data, table, row, actionsCell, options) => {
     if (!options?.hideOptions?.includes("delete")
         && !options?.hideOptions?.includes("all")) {

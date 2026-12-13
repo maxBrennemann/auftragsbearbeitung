@@ -8,7 +8,7 @@ import type { FunctionMap, TableHeader, TableOptions } from "../types/types";
 
 import { DragSortManager } from "./DragSortManager";
 import { notifyFailure } from "./feedback";
-import { renderTable } from "./table";
+import { renderTable, setRowEditState } from "./table";
 import { initFileUploader } from "./upload";
 
 
@@ -181,7 +181,24 @@ export const getItemsTable = async (
     addExtraData(data, table);
     config.table = table;
     config.tableName = tableName;
+    markEditedRow();
     return table;
+}
+
+/*
+ * Der Bearbeiten-Button des gerade bearbeiteten Postens zeigt „Speichern“ (ein Klick darauf speichert).
+ * Nach jedem Neuzeichnen der Tabelle und nach einem fehlgeschlagenen Speichern wird das wiederhergestellt,
+ * sonst zeigt die Zeile den Stift, speichert aber beim Klick.
+ */
+const markEditedRow = (): void => {
+    if (!config.table || itemsConf.editItemId == 0) {
+        return;
+    }
+
+    const row = config.table.querySelector<HTMLTableRowElement>(`tbody tr[data-id="${itemsConf.editItemId}"]`);
+    if (row) {
+        setRowEditState(row, true);
+    }
 }
 
 /* positions and sums depend on all rows, so the table is reloaded as a whole */
@@ -471,7 +488,14 @@ const editTime = async (id: number) => {
     });
 
     setGroup(data.group);
-    calculateTime();
+
+    /*
+     * Die gespeicherte Zeit bleibt beim Öffnen stehen und wird erst neu aus den Zeiträumen berechnet,
+     * wenn sie geändert werden: bei aus der Zeiterfassung übernommenen Posten ist die Zeit die
+     * gerundete Gesamtdauer, die Zeiträume sind minutengenau abgeschnitten. Sonst würde schon
+     * Öffnen und Speichern (z. B. nur für die Beschreibung) die abgerechnete Zeit verändern.
+     */
+    calculateTime(false);
 }
 
 /* setInpupts bricht bei fehlenden Feldern ab; im Angebot fehlt z. B. „Auf die Rechnung übernehmen“ */
@@ -520,7 +544,8 @@ const setUnitLabel = (unit: string): void => {
 
 const saveEditTime = (): void => {
     const wage = getWage();
-    if (!wage) {
+    if (wage === false) {
+        markEditedRow();
         return;
     }
 
@@ -625,6 +650,8 @@ functionNames.click_saveEdit = saveEdit;
 const handleSaveResponse = (r: any) => {
     if (!r.success || r.data?.status !== "success") {
         notifyFailure(r, "Der Posten konnte nicht gespeichert werden.");
+        /* der Klick auf „Speichern“ in der Zeile hat den Button schon zurückgesetzt, bearbeitet wird aber weiter */
+        markEditedRow();
         return;
     }
 
@@ -796,6 +823,15 @@ const createTimeInputRow = (initial: ExtendedTime = { start: "00:00", end: "00:0
         start.value = initial.start;
         end.value = initial.end;
         dateInput.value = initial.date;
+
+        /*
+         * Aus der Zeiterfassung übernommene Abschnitte enden um Mitternacht mit 24:00, das kann ein
+         * Zeitfeld nicht anzeigen. Angezeigt wird 23:59, gespeichert bleibt 24:00, bis das Feld geändert wird.
+         */
+        if (initial.end === "24:00") {
+            end.value = "23:59";
+            end.title = "bis Mitternacht (24:00)";
+        }
     }
 
     config.extendedTimes.push({ ...initial });
@@ -829,8 +865,11 @@ const adjustTime = (e: Event, type: keyof ExtendedTime): void => {
     calculateTime();
 }
 
-/* sobald Zeiträume erfasst sind, ergibt sich die Zeit daraus und ist nicht mehr direkt editierbar */
-const calculateTime = (): void => {
+/*
+ * sobald Zeiträume erfasst sind, ergibt sich die Zeit daraus und ist nicht mehr direkt editierbar;
+ * recalculate = false lässt die eingetragene Zeit stehen (beim Laden eines gespeicherten Postens)
+ */
+const calculateTime = (recalculate: boolean = true): void => {
     const periods = config.extendedTimes.filter(time => time.start !== time.end);
     const timeInput = document.getElementById("timeInput") as HTMLInputElement;
     const hasPeriods = periods.length > 0;
@@ -840,12 +879,14 @@ const calculateTime = (): void => {
     (document.getElementById("timePeriodsCount") as HTMLElement).textContent = hasPeriods ? `(${periods.length})` : "";
 
     if (hasPeriods) {
-        let minutes = 0;
-        for (const time of periods) {
-            const min = Math.floor(getTime(time.start, time.end) / 1000 / 60);
-            if (min >= 0) minutes += min;
+        if (recalculate) {
+            let minutes = 0;
+            for (const time of periods) {
+                const min = Math.floor(getTime(time.start, time.end) / 1000 / 60);
+                if (min >= 0) minutes += min;
+            }
+            timeInput.value = String(minutes);
         }
-        timeInput.value = String(minutes);
         /* geöffnet lassen, damit erfasste Zeiträume sichtbar bleiben (z. B. beim Bearbeiten) */
         (document.getElementById("timePeriods") as HTMLDetailsElement).open = true;
     }
