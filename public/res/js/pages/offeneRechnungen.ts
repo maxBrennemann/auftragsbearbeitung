@@ -152,9 +152,11 @@ const addReminderActions = (row: any, table: HTMLTableElement) => {
             return;
         }
 
+        sendBtn.disabled = true;
         const response = await ajax.post(`/api/v1/invoice/${invoiceId}/reminder/send`, {
             "orderId": orderId,
         });
+        sendBtn.disabled = false;
         if (response.success && response.data?.status == "success") {
             notification("", "success");
             createInvoiceTable();

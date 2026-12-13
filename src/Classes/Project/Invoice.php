@@ -2,6 +2,7 @@
 
 namespace Src\Classes\Project;
 
+use Src\Classes\Controller\ActionLock;
 use Src\Classes\Controller\TemplateController;
 use Src\Classes\Models\Invoice as InvoiceModel;
 use Src\Classes\Pdf\TransactionPdf\InvoicePDF;
@@ -519,6 +520,9 @@ class Invoice
         $invoiceId = (int) Tools::get("invoiceId");
         $orderId = (int) Tools::get("orderId");
 
+        /* über den Auftrag, die Rechnungs-ID kann hier veraltet sein (Fallback getInvoiceByOrderId) */
+        ActionLock::acquireOrFail("invoice-complete", $orderId);
+
         try {
             $invoice = new Invoice($invoiceId, $orderId);
         } catch (\Exception $e) {
@@ -627,6 +631,7 @@ class Invoice
         $paymentDate = Tools::get("date");
         $paymentType = (string) Tools::get("paymentType");
 
+        ActionLock::acquireOrFail("invoice", $invoiceId);
         self::setInvoicePaid($invoiceId, $paymentDate, $paymentType);
 
         JSONResponseHandler::sendResponse([
@@ -704,6 +709,8 @@ class Invoice
         $orderId = (int) Tools::get("orderId");
         $reason = trim((string) Tools::get("reason"));
         $sendMail = (int) Tools::get("sendMail") === 1;
+
+        ActionLock::acquireOrFail("invoice", $invoiceId);
 
         try {
             $invoice = new Invoice($invoiceId, $orderId);

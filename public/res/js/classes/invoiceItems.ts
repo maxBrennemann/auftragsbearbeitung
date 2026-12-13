@@ -589,10 +589,10 @@ const getWage = (): false | number => {
 functionNames.click_addItem = async () => {
     switch (config.itemType) {
         case "time":
-            addTime();
+            await addTime();
             break;
         case "service":
-            addService();
+            await addService();
             break;
         case "product":
             break;
@@ -668,9 +668,10 @@ const clearItemInputs = (): void => {
     updateItemSum();
 }
 
-const addTime = (): void => {
+const addTime = async (): Promise<void> => {
+    /* 0 ist ein gültiger Stundenlohn (z. B. aus der Zeiterfassung übernommen), nur ein leeres Feld nicht */
     const wage = getWage();
-    if (!wage) {
+    if (wage === false) {
         return;
     }
 
@@ -679,15 +680,15 @@ const addTime = (): void => {
         ? `/api/v1/order-items/offer/${itemsConf.orderId}/times`
         : `/api/v1/order-items/${itemsConf.orderId}/times`;
 
-    ajax.post(url, data).then((r: any) => resetTimeInputs(r));
+    return ajax.post(url, data).then((r: any) => resetTimeInputs(r));
 }
 
-const addService = () => {
+const addService = (): Promise<void> => {
     const url = config.type === "offer"
         ? `/api/v1/order-items/offer/${itemsConf.orderId}/services`
         : `/api/v1/order-items/${itemsConf.orderId}/services`;
 
-    ajax.post(url, getServiceData()).then((r: any) => resetServiceInputs(r));
+    return ajax.post(url, getServiceData()).then((r: any) => resetServiceInputs(r));
 }
 
 /* bound to both "Hinzufügen" (menu closed) and "Abbrechen" (menu open) */

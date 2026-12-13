@@ -4,6 +4,7 @@ namespace Src\Classes\Project;
 
 use MaxBrennemann\PhpUtilities\JSONResponseHandler;
 use MaxBrennemann\PhpUtilities\Tools;
+use Src\Classes\Controller\ActionLock;
 use Src\Classes\Controller\SendOrderConfirmationController;
 use Src\Classes\Pdf\TransactionPdf\OrderConfirmationPDF;
 
@@ -31,6 +32,8 @@ class OrderConfirmation
     {
         $orderId = (int) Tools::get("id");
         $showPrices = self::showPrices();
+
+        ActionLock::acquireOrFail("order-confirmation-send", $orderId);
 
         try {
             $order = new Auftrag($orderId);

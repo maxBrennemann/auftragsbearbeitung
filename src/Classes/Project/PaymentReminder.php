@@ -5,6 +5,7 @@ namespace Src\Classes\Project;
 use MaxBrennemann\PhpUtilities\DBAccess;
 use MaxBrennemann\PhpUtilities\JSONResponseHandler;
 use MaxBrennemann\PhpUtilities\Tools;
+use Src\Classes\Controller\ActionLock;
 use Src\Classes\Controller\SendPaymentReminderController;
 use Src\Classes\Pdf\TransactionPdf\PaymentReminderPDF;
 
@@ -41,6 +42,8 @@ class PaymentReminder
     {
         $invoiceId = (int) Tools::get("invoiceId");
         $orderId = (int) Tools::get("orderId");
+
+        ActionLock::acquireOrFail("invoice", $invoiceId);
 
         $invoice = new Invoice($invoiceId, $orderId);
         $level = self::getNextLevel($invoiceId);

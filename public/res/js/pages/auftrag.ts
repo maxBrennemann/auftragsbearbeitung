@@ -173,7 +173,7 @@ fnNames.click_setPayed = () => {
         return;
     }
 
-    ajax.post(`/api/v1/invoice/${invoiceId}/paid`, {
+    return ajax.post(`/api/v1/invoice/${invoiceId}/paid`, {
         "date": date,
         "paymentType": paymentType,
     }).then((r: any) => {
@@ -217,7 +217,7 @@ fnNames.click_createCreditNote = () => {
     }
 
     const invoiceId = getVariable("invoiceId");
-    ajax.post(`/api/v1/invoice/${invoiceId}/credit-notes`, {
+    return ajax.post(`/api/v1/invoice/${invoiceId}/credit-notes`, {
         "orderId": getOrderId(),
         "amount": amount,
         "reason": reason,
@@ -245,7 +245,7 @@ fnNames.click_sendCreditNote = (e: any) => {
     }
 
     const invoiceId = getVariable("invoiceId");
-    ajax.post(`/api/v1/invoice/${invoiceId}/credit-notes/${creditNoteId}/send`, {
+    return ajax.post(`/api/v1/invoice/${invoiceId}/credit-notes/${creditNoteId}/send`, {
         "orderId": getOrderId(),
     }).then((r: any) => {
         if (!r.success || r.data?.status !== "success") {
@@ -263,7 +263,7 @@ fnNames.click_setUnpaid = () => {
 
     const invoiceId = getVariable("invoiceId");
 
-    ajax.delete(`/api/v1/invoice/${invoiceId}/paid`).then((r: any) => {
+    return ajax.delete(`/api/v1/invoice/${invoiceId}/paid`).then((r: any) => {
         if (r.data?.status !== "success") {
             notifyFailure(r, "Der Zahlungsstand konnte nicht geändert werden.");
             return;
@@ -286,7 +286,7 @@ const initInvoice = () => {
 
 fnNames.click_recreateInvoice = () => {
     const invoiceId = getVariable("invoiceId");
-    ajax.post(`/api/v1/invoice/${invoiceId}/complete`, {
+    return ajax.post(`/api/v1/invoice/${invoiceId}/complete`, {
         "orderId": getOrderId(),
     }).then((r: any) => {
         if (r.data?.status !== "success") {
@@ -320,7 +320,7 @@ fnNames.click_cancelInvoice = () => {
     }
 
     const invoiceId = getVariable("invoiceId");
-    ajax.post(`/api/v1/invoice/${invoiceId}/cancel`, {
+    return ajax.post(`/api/v1/invoice/${invoiceId}/cancel`, {
         "orderId": getOrderId(),
         "reason": reason,
         "sendMail": sendMail ? 1 : 0,

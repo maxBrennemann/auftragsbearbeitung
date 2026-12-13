@@ -5,6 +5,7 @@ namespace Src\Classes\Project;
 use MaxBrennemann\PhpUtilities\DBAccess;
 use MaxBrennemann\PhpUtilities\JSONResponseHandler;
 use MaxBrennemann\PhpUtilities\Tools;
+use Src\Classes\Controller\ActionLock;
 use Src\Classes\Controller\SendCreditNoteController;
 use Src\Classes\Link;
 use Src\Classes\Pdf\TransactionPdf\CreditNotePDF;
@@ -143,6 +144,8 @@ class CreditNote
         $reason = trim((string) Tools::get("reason"));
         $sendMail = (int) Tools::get("sendMail") === 1;
 
+        ActionLock::acquireOrFail("invoice", $invoiceId);
+
         try {
             $invoice = new Invoice($invoiceId, $orderId);
         } catch (\Exception $e) {
@@ -197,6 +200,8 @@ class CreditNote
         $invoiceId = (int) Tools::get("invoiceId");
         $orderId = (int) Tools::get("orderId");
         $creditNoteId = (int) Tools::get("creditNoteId");
+
+        ActionLock::acquireOrFail("credit-note-send", $creditNoteId);
 
         try {
             $invoice = new Invoice($invoiceId, $orderId);
