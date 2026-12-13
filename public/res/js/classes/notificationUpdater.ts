@@ -24,6 +24,11 @@ export const updateNotificationBadge = (count: number) => {
 
 export const refreshNotificationBadge = async () => {
 	const response = await ajax.get("/api/v1/notification/count");
+	if (response.status === 401) {
+		// Session abgelaufen: keine weiteren Anfragen schicken (die Seite lädt ohnehin neu)
+		stopNotificationService();
+		return;
+	}
 	if (response.success && response.data) {
 		updateNotificationBadge(Number(response.data.count) || 0);
 	}
@@ -44,6 +49,15 @@ export const markAllNotificationsRead = async () => {
 	if (response.success && response.data) {
 		updateNotificationBadge(Number(response.data.count) || 0);
 	}
+};
+
+const stopNotificationService = () => {
+	if (fallbackTimer !== null) {
+		clearInterval(fallbackTimer);
+		fallbackTimer = null;
+	}
+	eventSource?.close();
+	eventSource = null;
 };
 
 const startFallbackPolling = () => {

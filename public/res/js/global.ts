@@ -76,6 +76,11 @@ import { checkAutoOpenPopup, initImagePreviewListener } from "./classes/imagePre
 import { initNotificationService, setNotificationAsRead } from "./classes/notificationUpdater";
 import { timeGlobalListener } from "./classes/timetracking";
 
+// Session abgelaufen (401 auf einer eingeloggten Seite): neu laden, dann zeigt der Server die
+// Login-Seite und deren Auto-Login meldet wieder an. Auf der Login-Seite selbst nicht, sonst
+// würde ein fehlgeschlagener Login in einer Reload-Schleife enden.
+ajax.autoHandleUnauthorized = document.body?.dataset.loggedIn === "1";
+
 const fnNames = {};
 
 document.addEventListener("click", function (event) {
@@ -88,20 +93,6 @@ document.addEventListener("click", function (event) {
 		}
 	}
 })
-
-var lastActivity = null;
-document.addEventListener("click", registerLastActivity, false);
-
-function registerLastActivity() {
-	if (lastActivity == null) {
-		lastActivity = new Date();
-	} else {
-		var diff = ((new Date()).getTime() - lastActivity.getTime()) / 1000;
-		if (diff > 1440) {
-			location.reload();
-		}
-	}
-}
 
 function init() {
 	addBindings(fnNames);
