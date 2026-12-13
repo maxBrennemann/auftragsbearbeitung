@@ -409,6 +409,10 @@ abstract class Posten
         $orderId = (int) $data[0]["Auftragsnummer"];
         $offerId = (int) $data[0]["offer_id"];
 
+        if ($offerId > 0) {
+            OfferGroup::assertEditable($offerId);
+        }
+
         /* none of these tables has a foreign key on posten, so nothing is cleaned up implicitly */
         $params = ["id" => $idItem];
         $queries = [
@@ -449,6 +453,7 @@ abstract class Posten
     public static function updateOfferPositions(): void
     {
         $offerId = (int) Tools::get("id");
+        OfferGroup::assertEditable($offerId);
         self::updatePositions("offer_id", $offerId, false);
 
         /* offers have one document order (texts, variants, shared items), the dragged order is merged into it */

@@ -161,11 +161,14 @@ $offerGroups = OfferGroup::getForOffer($offer->getId());
 <section class="defCont">
     <div class="section-head">
         <h2 class="section-title">Posten</h2>
-        <button class="btn-secondary btn-sm" data-fun="changeItemsOrder" data-binding="true"><?= Icon::get("arrow-down-up", 14) ?>Reihenfolge und Varianten</button>
+        <?php if (!$isFinal): ?>
+            <button class="btn-secondary btn-sm" data-fun="changeItemsOrder" data-binding="true"><?= Icon::get("arrow-down-up", 14) ?>Reihenfolge und Varianten</button>
+        <?php endif; ?>
     </div>
     <?= \Src\Classes\Controller\TemplateController::getTemplate("invoiceItems", [
         "services" => $services,
         "itemsType" => "offer",
+        "readonly" => $isFinal,
     ]); ?>
 </section>
 

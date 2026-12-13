@@ -349,6 +349,7 @@ class Zeit extends Posten
     public static function addToOffer(): void
     {
         $offerId = (int) Tools::get("id");
+        OfferGroup::assertEditable($offerId);
 
         $data = [];
         $data["ZeitInMinuten"] = (int) Tools::get("time");
@@ -384,6 +385,7 @@ class Zeit extends Posten
         $offerId = (int) Tools::get("id");
         $itemId = (int) Tools::get("itemId");
 
+        OfferGroup::assertEditable($offerId);
         if (self::getOfferItem($offerId, $itemId) === false) {
             JSONResponseHandler::throwError(404, "Posten gehört nicht zu diesem Angebot");
         }

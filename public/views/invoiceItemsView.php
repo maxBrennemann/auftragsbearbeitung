@@ -6,15 +6,21 @@ use Src\Classes\Project\Settings;
 
 /** @var array<int, array<string, mixed>> $services */
 /** @var string|null $itemsType "order" oder "offer" */
+/** @var bool|null $readonly Posten nur anzeigen (abgeschlossenes Angebot) */
 
 $itemsType = $itemsType ?? "order";
 $isOffer = $itemsType === "offer";
+$readonly = $readonly ?? false;
 
 ?>
-<div id="auftragsPostenTable" class="mt-2"></div>
+<div id="auftragsPostenTable" class="mt-2" data-readonly="<?= $readonly ? "true" : "false" ?>"></div>
+<?php if ($readonly): ?>
+    <p class="mt-3 text-sm text-text-muted">Das Angebot ist abgeschlossen, die Posten lassen sich nicht mehr ändern.</p>
+<?php else: ?>
 <div class="mt-3">
     <button class="btn-secondary" data-binding="true" data-fun="showItemsMenu" id="showItemsMenu"><?= Icon::get("plus", 14) ?>Posten hinzufügen</button>
 </div>
+<?php endif; ?>
 
 <div id="showPostenAdd" class="sheet mt-3 hidden" role="region" aria-labelledby="itemFormTitle">
     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">

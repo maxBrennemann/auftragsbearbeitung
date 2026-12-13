@@ -150,13 +150,20 @@ export const getItemsTable = async (
     const data = await getItems(id, type);
 
     /* the table is rendered again after every change, so an earlier one has to go first */
-    document.getElementById(tableName)?.querySelectorAll("table").forEach(el => el.remove());
+    const container = document.getElementById(tableName);
+    container?.querySelectorAll("table").forEach(el => el.remove());
+
+    /* abgeschlossene Angebote: Posten nur anzeigen (data-readonly aus invoiceItemsView.php) */
+    const readonly = container?.dataset.readonly === "true";
+    const tableOptions: TableOptions = readonly
+        ? { ...config.tableOptions, hideOptions: [...config.tableOptions.hideOptions, "edit", "delete", "move", "add"] }
+        : config.tableOptions;
 
     const table = renderTable(
         tableName,
         config.tableHeader,
         data,
-        config.tableOptions
+        tableOptions
     ) as HTMLTableElement;
 
     table.addEventListener("rowDelete", deleteItem as EventListener);

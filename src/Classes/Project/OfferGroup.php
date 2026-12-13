@@ -104,7 +104,11 @@ class OfferGroup
         ]);
     }
 
-    private static function assertEditable(int $offerId): void
+    /**
+     * Bricht mit einem Fehler ab, wenn das Angebot fehlt oder abgeschlossen ist. Gilt auch für die
+     * Posten des Angebots (Zeit/Leistung anlegen, ändern, löschen, umsortieren).
+     */
+    public static function assertEditable(int $offerId): void
     {
         $data = DBAccess::selectQuery("SELECT `state` FROM offer WHERE id = :offerId", [
             "offerId" => $offerId,
