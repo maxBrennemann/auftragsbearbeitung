@@ -378,7 +378,7 @@ try {
 				<?= TemplateController::getTemplate("uploadFile", [
 				    "target" => "order",
 				]); ?>
-				<div id="showFilePrev" class="mt-3">
+				<div id="showFilePrev" class="mt-3 @container">
 					<?= $showFiles ?>
 				</div>
 			</section>

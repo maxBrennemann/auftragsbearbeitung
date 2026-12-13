@@ -608,7 +608,7 @@ class Auftrag
         $query = "SELECT DISTINCT dateien.id AS DateiId,
                 dateiname AS Datei,
                 originalname,
-                DATE_FORMAT(`date`, '%d.%m.%Y %H:%i:%s') AS Uploaddatum,
+                DATE_FORMAT(`date`, '%d.%m.%Y, %H:%i') AS Uploaddatum,
                 typ as Typ
             FROM dateien
             LEFT JOIN dateien_auftraege
@@ -619,26 +619,10 @@ class Auftrag
         ]);
 
         foreach ($files as &$file) {
-            $filePath = FileController::getPath($file["Datei"]);
-            $type = file_exists($filePath)
-                && (exif_imagetype($filePath) != false)
-                && getimagesize($filePath) != false
-                    ? "image"
-                    : "file";
-
-            $fileData = [
-                "type" => $type,
-                "link" => Link::getUploadResourceLink($file["Datei"], $file["originalname"]),
-                "alt"  => $file["originalname"],
-                "name" => $file["originalname"],
-                "file" => $file["Datei"],
-            ];
-
-            $file["Aktionen"] = "<button class=\"btn-delete\" data-binding=\"true\" data-fun=\"deleteOrderFile\" data-file-id=\"{$file['DateiId']}\" title=\"Datei löschen\">" . Icon::getDefault("trash-2") . "</button>";
-            $file["Datei"] = TemplateController::getTemplate("tableFile", [
-                "f" => $fileData,
-            ]);
+            $file["Aktionen"] = "<button type=\"button\" class=\"btn-danger btn-icon btn-sm\" data-binding=\"true\" data-fun=\"deleteOrderFile\" data-file-id=\"{$file['DateiId']}\" title=\"Datei löschen\" aria-label=\"Datei löschen\">" . Icon::getDefault("trash-2") . "</button>";
+            $file["Datei"] = FileController::renderTableCell($file["Datei"], $file["originalname"]);
             $file["Typ"] = FileStats::parseFileType($file["Typ"]);
+            $file["Uploaddatum"] = FileController::renderDateCell($file["Uploaddatum"]);
         }
 
         $header = [
@@ -656,7 +640,7 @@ class Auftrag
             ],
         ];
 
-        $options = [];
+        $options = FileController::tableOptions();
 
         return TableGenerator::create($files, $options, $header);
     }
@@ -675,49 +659,10 @@ class Auftrag
             JSONResponseHandler::throwError(404, "Datei ist diesem Auftrag nicht zugeordnet");
         }
 
-        self::deleteFileIfUnused($fileId);
+        FileController::deleteIfUnused($fileId);
 
         JSONResponseHandler::sendResponse([
             "files" => self::getFiles($orderId),
-        ]);
-    }
-
-    /**
-     * removes the physical file and its `dateien` row once no
-     * junction table (order/product/vehicle/line-item) references it anymore
-     */
-    private static function deleteFileIfUnused(int $fileId): void
-    {
-        $junctionTables = [
-            "dateien_auftraege" => "id_datei",
-            "dateien_produkte" => "id_datei",
-            "dateien_fahrzeuge" => "id_datei",
-            "dateien_posten" => "id_file",
-        ];
-
-        foreach ($junctionTables as $table => $column) {
-            $result = DBAccess::selectQuery("SELECT COUNT(*) AS count FROM $table WHERE $column = :fileId", [
-                "fileId" => $fileId,
-            ]);
-
-            if ((int) $result[0]["count"] > 0) {
-                return;
-            }
-        }
-
-        $file = DBAccess::selectQuery("SELECT dateiname FROM dateien WHERE id = :fileId", [
-            "fileId" => $fileId,
-        ]);
-
-        if (count($file) > 0) {
-            $filePath = FileController::getPath($file[0]["dateiname"]);
-            if ($filePath !== null) {
-                unlink($filePath);
-            }
-        }
-
-        DBAccess::deleteQuery("DELETE FROM dateien WHERE id = :fileId", [
-            "fileId" => $fileId,
         ]);
     }
 

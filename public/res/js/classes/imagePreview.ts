@@ -31,18 +31,40 @@ const openImagePreview = (image: HTMLElement) => {
 
     imageCopy.src = innerImg.src;
     imageCopy.alt = innerImg.alt;
-    imageCopy.classList.add("block", "mx-auto", "max-w-full", "max-h-[70vh]", "w-auto", "h-auto", "object-contain");
+    imageCopy.classList.add("block", "mx-auto", "max-w-full", "max-h-[70vh]", "w-auto", "h-auto", "object-contain", "rounded-control", "border", "border-line-soft", "bg-[#f6f7f8]");
 
     const div = document.createElement("div");
     div.appendChild(imageCopy);
 
-    const info = document.createElement("p");
-    info.innerHTML = `Bild: ${innerImg.alt ?? "kein Titel vorhanden"}, Maße: ${innerImg.naturalWidth}px x ${innerImg.naturalHeight}px`;
-    info.classList.add("mt-2");
-    div.appendChild(info);
+    const caption = document.createElement("p");
+    caption.classList.add("mt-3", "flex", "flex-wrap", "items-baseline", "gap-x-3", "gap-y-1", "text-sm");
+
+    const name = document.createElement("span");
+    name.classList.add("font-semibold", "text-text", "[overflow-wrap:anywhere]");
+    name.textContent = innerImg.alt || "Ohne Titel";
+    caption.appendChild(name);
+
+    if (innerImg.naturalWidth > 0) {
+        const size = document.createElement("span");
+        size.classList.add("text-text-muted", "tabular-nums", "whitespace-nowrap");
+        size.textContent = `${innerImg.naturalWidth} × ${innerImg.naturalHeight} px`;
+        caption.appendChild(size);
+    }
+    div.appendChild(caption);
 
     const imageId = innerImg.dataset.imageId;
     const eventEl = createPopup(div, ["max-h-[90vh]", "overflow-y-auto"]);
+
+    const closeButton = eventEl.querySelector<HTMLButtonElement>("[data-popup-close]");
+    if (closeButton) closeButton.textContent = "Schließen";
+
+    const openLink = document.createElement("a");
+    openLink.href = innerImg.src;
+    openLink.target = "_blank";
+    openLink.rel = "noopener noreferrer";
+    openLink.classList.add("btn-secondary");
+    openLink.textContent = "In neuem Tab öffnen";
+    eventEl.appendChild(openLink);
 
     eventEl.addEventListener("closePopup", () => {
         setPopupHash(undefined);

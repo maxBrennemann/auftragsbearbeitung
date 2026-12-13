@@ -44,7 +44,7 @@
             "target" => "product",
             "accept" => "image/*",
         ]); ?>
-        <div id="showFilePrev" class="mt-3">
+        <div id="showFilePrev" class="mt-3 @container">
             <?= $showFiles ?>
         </div>
     </section>

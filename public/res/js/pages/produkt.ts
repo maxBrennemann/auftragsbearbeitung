@@ -6,6 +6,7 @@ import { notification } from "js-classes/notifications";
 
 import { notifyFailure } from "../classes/feedback";
 import { createPopup } from "../classes/helpers";
+import { initImagePreviewListener } from "../classes/imagePreview";
 import { fetchAndRenderTable } from "../classes/table";
 import { tableConfig } from "../classes/tableconfig";
 import { initFileUploader } from "../classes/upload";
@@ -240,6 +241,26 @@ function sendAttributeTable() {
         notification("", response.data);
     }).catch((error) => {
         console.error(error);
+    });
+}
+
+fnNames.click_deleteProductFile = (e) => {
+    const fileId = e.currentTarget.dataset.fileId;
+
+    if (!confirm("Möchten Sie diese Datei wirklich löschen?")) {
+        return;
+    }
+
+    ajax.delete(`/api/v1/product/${productData.productId}/files/${fileId}`).then((r) => {
+        if (!r.success) {
+            notifyFailure(r, "Die Datei konnte nicht gelöscht werden.");
+            return;
+        }
+
+        /* js-classes bindet pro Element: die neu gezeichneten Löschen-Buttons brauchen eine neue Bindung */
+        document.getElementById("showFilePrev").innerHTML = r.data.files;
+        initImagePreviewListener();
+        addBindings(fnNames);
     });
 }
 

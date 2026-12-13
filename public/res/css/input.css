@@ -707,11 +707,11 @@
   .overlay-container--visible & {
     @apply opacity-100 scale-100;
   }
-  @apply relative max-w-2xl max-h-full shadow-xl bg-white rounded-xs border border-solid border-gray-400 transform opacity-0 transition-all duration-500;
+  @apply relative max-w-2xl max-h-full shadow-xl bg-white rounded-box border border-solid border-line transform opacity-0 transition-all duration-500;
 }
 
 @utility overlay-container__content__options {
-  @apply border-t border-solid border-gray-400 flex flex-row-reverse p-3 bg-slate-50;
+  @apply border-t border-solid border-line-soft flex flex-row-reverse p-3 bg-[#f6f7f8] rounded-b-box;
 }
 
 @utility fileUploader {
