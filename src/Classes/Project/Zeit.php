@@ -458,11 +458,12 @@ class Zeit extends Posten
         $orderId = (int) Tools::get("id");
         $itemId = (int) Tools::get("itemId");
 
-        self::writeUpdate($itemId);
-
-        if ($orderId == 0) {
-            return;
+        /* wie im Angebot: nur Posten dieses Auftrags (sonst ließe sich über die URL ein fremder Posten ändern) */
+        if (!self::getOrderItem($orderId, $itemId) instanceof Zeit) {
+            JSONResponseHandler::throwError(404, "Zeitposten gehört nicht zu diesem Auftrag");
         }
+
+        self::writeUpdate($itemId);
 
         $newOrder = new Auftrag($orderId);
         $price = $newOrder->preisBerechnen();

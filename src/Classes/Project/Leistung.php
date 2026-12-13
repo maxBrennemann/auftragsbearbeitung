@@ -283,6 +283,11 @@ class Leistung extends Posten
         $orderId = (int) Tools::get("id");
         $itemId = (int) Tools::get("itemId");
 
+        /* wie im Angebot: nur Posten dieses Auftrags (sonst ließe sich über die URL ein fremder Posten ändern) */
+        if (!self::getOrderItem($orderId, $itemId) instanceof Leistung) {
+            JSONResponseHandler::throwError(404, "Leistungsposten gehört nicht zu diesem Auftrag");
+        }
+
         self::writeUpdate($itemId);
 
         $newOrder = new Auftrag($orderId);
