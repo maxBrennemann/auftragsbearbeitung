@@ -585,8 +585,51 @@ const getCellValue = (tr, idx, isLink) => {
     return tr.children[idx].innerText || tr.children[idx].textContent;
 }
 
-const comparer = (idx, asc, isLink) => (a, b) => ((v1, v2) =>
-    v1 !== '' && v2 !== '' && !isNaN(v1) && !isNaN(v2) ? v1 - v2 : v1.toString().localeCompare(v2))(getCellValue(asc ? a : b, idx, isLink), getCellValue(asc ? b : a, idx, isLink));
+const GERMAN_DATE_REGEX = /^\s*(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?\s*$/;
+
+/**
+ * Parses German dates (DD.MM.YYYY, optionally followed by " HH:MM" or " HH:MM:SS",
+ * the separator may also be ", ") into a sortable timestamp. Returns null for anything else.
+ */
+const parseGermanDate = (value): number | null => {
+    const match = GERMAN_DATE_REGEX.exec(String(value));
+    if (match == null) {
+        return null;
+    }
+
+    const [, day, month, year, hours, minutes, seconds] = match;
+    const date = new Date(
+        Number(year),
+        Number(month) - 1,
+        Number(day),
+        Number(hours ?? 0),
+        Number(minutes ?? 0),
+        Number(seconds ?? 0),
+    );
+
+    return Number.isNaN(date.getTime()) ? null : date.getTime();
+}
+
+const compareValues = (v1, v2) => {
+    const d1 = parseGermanDate(v1);
+    const d2 = parseGermanDate(v2);
+    if (d1 !== null && d2 !== null) {
+        return d1 - d2;
+    }
+
+    // empty date placeholders ("-" or "") sort before real dates, keeping the order consistent
+    const isPlaceholder = (v) => v.toString().trim() === "" || v.toString().trim() === "-";
+    if (d1 !== null && isPlaceholder(v2)) {
+        return 1;
+    }
+    if (d2 !== null && isPlaceholder(v1)) {
+        return -1;
+    }
+
+    return v1 !== '' && v2 !== '' && !isNaN(v1) && !isNaN(v2) ? v1 - v2 : v1.toString().localeCompare(v2);
+}
+
+const comparer = (idx, asc, isLink) => (a, b) => compareValues(getCellValue(asc ? a : b, idx, isLink), getCellValue(asc ? b : a, idx, isLink));
 
 const clearTable = (table) => {
     const tbody = table.querySelector("tbody");
