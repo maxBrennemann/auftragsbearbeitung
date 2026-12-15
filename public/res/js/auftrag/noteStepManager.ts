@@ -2,6 +2,7 @@ import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings";
 import { notification } from "js-classes/notifications";
 
+import { notifyFailure } from "../classes/feedback";
 import { fetchAndRenderTable, addRow } from "../classes/table";
 import { tableConfig } from "../classes/tableconfig";
 import { FunctionMap, TableOptions } from "../types/types";
@@ -63,7 +64,7 @@ const initStepsTable = async () => {
 
     table.addEventListener("rowEdit", editStep as EventListener);
     table.addEventListener("rowDelete", deleteStep as EventListener);
-    table.addEventListener("rowCheck", checkStep as EventListener);
+    table.addEventListener("rowCheck", (e: Event) => checkStep(e as CustomEvent));
 }
 
 const editStep = (e: CustomEvent) => {
@@ -81,13 +82,35 @@ const deleteStep = (e: CustomEvent) => {
             notification("", "success");
             data.row.remove();
         } else {
-            notification("", "failure");
+            notifyFailure(r, "Der Schritt konnte nicht gelöscht werden.");
         }
     });
 }
 
-const checkStep = (e: CustomEvent) => {
-    
+const checkStep = async (e: CustomEvent) => {
+    const data = e.detail;
+    const stepNumber = data["Schrittnummer"];
+
+    if (!confirm(`Schritt "${data["Bezeichnung"] ?? ""}" als erledigt markieren?`)) {
+        return;
+    }
+
+    const r = await ajax.put(`/api/v1/notes/step/${stepNumber}`);
+    if (!r.success || r.data?.status != "success") {
+        notifyFailure(r, "Der Schritt konnte nicht als erledigt markiert werden.");
+        return;
+    }
+
+    notification("", "success");
+
+    const showAll = (document.getElementById("toggleSteps") as HTMLInputElement | null)?.checked;
+    if (showAll) {
+        // alle Schritte werden angezeigt: Zeile bleibt, nur der Haken entfällt
+        data.row.classList.add("opacity-60");
+        data.row.querySelector('button[title="Erledigt"]')?.remove();
+    } else {
+        data.row.remove();
+    }
 }
 
 const displayNotes = (notes: Note[]) => {
@@ -147,7 +170,7 @@ function updateNote(e: any) {
         if (r.success && r.data?.status == "success") {
             notification("", "success");
         } else {
-            notification("", "failure");
+            notifyFailure(r, "Die Änderung konnte nicht gespeichert werden.");
         }
     });
 }
@@ -180,7 +203,7 @@ fnNames.click_addBearbeitungsschritt = () => {
         "assignedTo": assignedTo,
     }).then(r => {
         if (!r.success) {
-            notification("", "failure");
+            notifyFailure(r, "Der Schritt konnte nicht angelegt werden.");
             return;
         }
 
@@ -232,7 +255,7 @@ fnNames.click_sendNote = () => {
         "date": date,
     }).then(r => {
         if (!r.success) {
-            notification("", "failure");
+            notifyFailure(r, "Die Notiz konnte nicht gespeichert werden.");
             return;
         }
 
@@ -278,7 +301,7 @@ function removeNote(event: any) {
             notification("", "success");
             noteCard.remove();
         } else {
-            notification("", "failure");
+            notifyFailure(r, "Die Notiz konnte nicht gelöscht werden.");
         }
     });
 }

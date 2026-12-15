@@ -3,6 +3,7 @@ import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings";
 import { notification } from "js-classes/notifications";
 
+import { notifyFailure } from "../classes/feedback";
 import { loader } from "../classes/helpers";
 import { addRow, createHeader, createSumRow, createTable } from "../classes/table";
 import { FunctionMap } from "../types/types";
@@ -76,6 +77,10 @@ const createInvoiceTable = async () => {
             "key": "Faelligkeitsdatum",
             "label": "Fälligkeitsdatum"
         },
+        {
+            "key": "Mahnstufe",
+            "label": "Zuletzt gemahnt"
+        },
     ];
     const columnConfig = {
         "hideOptions": ["edit", "delete", "addRow", "add", "move"],
@@ -128,32 +133,35 @@ const addReminderActions = (row: any, table: HTMLTableElement) => {
     const actionsCell = tr.lastElementChild as HTMLTableCellElement;
     const invoiceId = row.Rechnungsnummer;
     const orderId = row.Nummer;
+    actionsCell.classList.add("whitespace-nowrap");
 
     const previewLink = document.createElement("a");
     previewLink.href = `/api/v1/invoice/${invoiceId}/reminder/pdf?orderId=${orderId}`;
     previewLink.target = "_blank";
     previewLink.title = "Mahnung-Vorschau anzeigen";
     previewLink.textContent = "Vorschau";
-    previewLink.className = "inline-flex border-0 bg-zinc-400 text-white p-1 rounded-md ml-1 cursor-pointer";
+    previewLink.className = "btn-secondary btn-sm ml-1";
     actionsCell.appendChild(previewLink);
 
     const sendBtn = document.createElement("button");
     sendBtn.title = "Mahnung an den Kunden senden";
     sendBtn.textContent = "Mahnung senden";
-    sendBtn.className = "inline-flex border-0 bg-orange-400 text-white p-1 rounded-md ml-1 cursor-pointer";
+    sendBtn.className = "btn-secondary btn-sm ml-1";
     sendBtn.addEventListener("click", async () => {
         if (!confirm(`Soll dem Kunden eine Mahnung zu Rechnung ${row.invoice_number ?? invoiceId} per E-Mail zugestellt werden?`)) {
             return;
         }
 
+        sendBtn.disabled = true;
         const response = await ajax.post(`/api/v1/invoice/${invoiceId}/reminder/send`, {
             "orderId": orderId,
         });
+        sendBtn.disabled = false;
         if (response.success && response.data?.status == "success") {
             notification("", "success");
             createInvoiceTable();
         } else {
-            notification("", "failure", response.error ?? "Die Mahnung konnte nicht versendet werden");
+            notifyFailure(response, "Die Mahnung konnte nicht versendet werden.");
         }
     });
     actionsCell.appendChild(sendBtn);

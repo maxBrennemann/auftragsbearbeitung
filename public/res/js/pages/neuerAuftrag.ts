@@ -36,7 +36,7 @@ fnNames.click_sendData = () => {
     const ansprechpartner = document.getElementById("selectAnsprechpartner") as HTMLInputElement;
     const typ = document.getElementById("selectTyp") as HTMLInputElement;
 
-    ajax.post(`/api/v1/order`, {
+    return ajax.post(`/api/v1/order`, {
         "customerId": getVariable("customerId"),
         "name": bezeichnung.value,
         "description": beschreibung.value,
@@ -46,6 +46,7 @@ fnNames.click_sendData = () => {
         "acceptedVia": angenommenPer.value,
         "contactperson": ansprechpartner.value,
         "fromOffer": getVariable("fromOffer") ?? "",
+        "offerGroup": getVariable("offerGroup") ?? "",
     }).then(response => {
         if (!response.data.success) {
             return;

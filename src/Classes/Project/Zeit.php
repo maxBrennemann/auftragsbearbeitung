@@ -57,7 +57,7 @@ class Zeit extends Posten
             "<div class=\"flex items-center justify-between gap-4\">
                 <span class=\"flex-grow\">{$this->ZeitInMinuten}</span>
                 <div class=\"flex-shrink-0 min-w-[50px] text-right\">
-                    <button class=\"btn-primary-small additional-data-btn ml-1\" data-id=\"{$this->postennummer}\">Mehr</button>
+                    <button class=\"btn-secondary btn-sm additional-data-btn ml-1\" data-id=\"{$this->postennummer}\">Mehr</button>
                 </div>
             </div>"
             : $this->ZeitInMinuten;
@@ -65,9 +65,9 @@ class Zeit extends Posten
         $timeData["MEH"] =  "min";
         $timeData["Beschreibung"] = $this->beschreibung;
         $timeData["Einkaufspreis"] = "-";
-        $timeData["Gesamtpreis"] = $this->bekommePreis_formatted();
+        $timeData["Gesamtpreis"] = Posten::formatPrice($this->bekommePreis());
         $timeData["type"] = "addPostenZeit";
-        $timeData["Bezeichnung"] = "<button class=\"btn-primary-small\">Zeit</button>";
+        $timeData["Bezeichnung"] = "<span class=\"type-label\">Zeit</span>";
 
         return $timeData;
     }
@@ -116,13 +116,14 @@ class Zeit extends Posten
     private function bekommePreisTabelle(): string
     {
         if ($this->discount != -1) {
-            $originalPrice = number_format($this->kalkulierePreis(), 2, ',', '') . "€";
+            $originalPrice = Posten::formatPrice($this->kalkulierePreis());
+            $discountedPrice = Posten::formatPrice($this->bekommePreis());
             $discount_table = "
 				<table class=\"innerTable\">
 					<tr>
 						<td>Preis</td>
 						<td>{$originalPrice}</td>
-						<td>{$this->bekommePreis_formatted()}</td>
+						<td>{$discountedPrice}</td>
 					</tr>
 					<tr>
 						<td>Rabatt</td>
@@ -132,7 +133,7 @@ class Zeit extends Posten
 
             return $discount_table;
         } else {
-            return number_format($this->bekommePreis(), 2, ',', '') . "€";
+            return Posten::formatPrice($this->bekommePreis());
         }
     }
 
@@ -236,7 +237,7 @@ class Zeit extends Posten
      */
     public static function getPostenData(int $postennummer): array
     {
-        $query = "SELECT Nummer, ZeitInMinuten, Stundenlohn, Beschreibung, ohneBerechnung, discount, isInvoice 
+        $query = "SELECT Nummer, ZeitInMinuten, Stundenlohn, Beschreibung, ohneBerechnung, discount, isInvoice, offer_group_id
             FROM zeit, posten
             WHERE zeit.Postennummer = posten.Postennummer 
                 AND posten.Postennummer = :postennummer";
@@ -254,6 +255,7 @@ class Zeit extends Posten
             "notcharged" => $result["ohneBerechnung"],
             "isinvoice" => $result["isInvoice"],
             "discount" => $result["discount"],
+            "group" => (int) ($result["offer_group_id"] ?? 0),
             "timetable" => $resultTimeTable
         ];
 
@@ -347,6 +349,7 @@ class Zeit extends Posten
     public static function addToOffer(): void
     {
         $offerId = (int) Tools::get("id");
+        OfferGroup::assertEditable($offerId);
 
         $data = [];
         $data["ZeitInMinuten"] = (int) Tools::get("time");
@@ -364,6 +367,8 @@ class Zeit extends Posten
             self::erweiterteZeiterfassung($zeiterfassung, $ids[1]);
         }
 
+        OfferGroup::assignFromRequest($offerId, (int) $ids[0]);
+
         $item = self::getOfferItem($offerId, $ids[0]);
         if ($item === false || !$item instanceof Zeit) {
             return;
@@ -380,11 +385,13 @@ class Zeit extends Posten
         $offerId = (int) Tools::get("id");
         $itemId = (int) Tools::get("itemId");
 
+        OfferGroup::assertEditable($offerId);
         if (self::getOfferItem($offerId, $itemId) === false) {
             JSONResponseHandler::throwError(404, "Posten gehört nicht zu diesem Angebot");
         }
 
         self::writeUpdate($itemId);
+        OfferGroup::assignFromRequest($offerId, $itemId);
 
         $item = self::getOfferItem($offerId, $itemId);
         if ($item === false || !$item instanceof Zeit) {
@@ -451,11 +458,12 @@ class Zeit extends Posten
         $orderId = (int) Tools::get("id");
         $itemId = (int) Tools::get("itemId");
 
-        self::writeUpdate($itemId);
-
-        if ($orderId == 0) {
-            return;
+        /* wie im Angebot: nur Posten dieses Auftrags (sonst ließe sich über die URL ein fremder Posten ändern) */
+        if (!self::getOrderItem($orderId, $itemId) instanceof Zeit) {
+            JSONResponseHandler::throwError(404, "Zeitposten gehört nicht zu diesem Auftrag");
         }
+
+        self::writeUpdate($itemId);
 
         $newOrder = new Auftrag($orderId);
         $price = $newOrder->preisBerechnen();

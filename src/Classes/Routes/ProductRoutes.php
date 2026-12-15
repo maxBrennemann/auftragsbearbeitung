@@ -62,4 +62,11 @@ class ProductRoutes extends Routes
 
         "/category/{id}" => [\Src\Classes\Project\Category::class, "updateCategory"],
     ];
+
+    /**
+     * @uses \Src\Classes\Project\Produkt::deleteFile()
+     */
+    protected static $deleteRoutes = [
+        "/product/{id}/files/{fileId}" => [\Src\Classes\Project\Produkt::class, "deleteFile"],
+    ];
 }

@@ -74,8 +74,8 @@ class PaymentReminderPDF extends TransactionPDF
         $fee = $this->getReminderFee();
         $total = $grossAmount - $creditedGross + $fee;
 
-        $dueDate = (clone $this->invoice->getCreationDateUnformatted())
-            ->modify("+" . $this->getDueDays() . " days");
+        /* the original due date has already passed, the reminder sets a new deadline counted from today */
+        $dueDate = (new \DateTime())->modify("+" . $this->getReminderDays() . " days");
 
         $this->setXY(20, 118);
         $this->SetFont("helvetica", "", 11);
@@ -127,10 +127,10 @@ class PaymentReminderPDF extends TransactionPDF
         return is_numeric($vatRaw) ? (float) $vatRaw / 100.0 : 0.19;
     }
 
-    private function getDueDays(): int
+    private function getReminderDays(): int
     {
-        $dueRaw = Settings::get('invoice.dueDate');
-        return is_numeric($dueRaw) ? (int) $dueRaw : 0;
+        $daysRaw = Settings::get('invoice.reminderDays');
+        return is_numeric($daysRaw) && (int) $daysRaw > 0 ? (int) $daysRaw : 14;
     }
 
     private function getReminderFee(): float

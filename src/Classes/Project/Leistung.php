@@ -54,10 +54,10 @@ class Leistung extends Posten
     {
         $arr['Postennummer'] = (string) $this->postennummer;
         $arr['Preis'] = $this->bekommePreisTabelle();
-        $arr['Bezeichnung'] = "<button class=\"btn-primary-small\">Leistung</button><br><span>{$this->bezeichnung}</span>";
+        $arr['Bezeichnung'] = "<span class=\"type-label\">Leistung</span><br><span>{$this->bezeichnung}</span>";
         $arr['Beschreibung'] = $this->beschreibung;
-        $arr['Einkaufspreis'] = number_format($this->einkaufspreis * $this->quantity, 2, ',', '') . "€<br><span style=\"font-size: 0.7em\">Einzelpreis: " . number_format($this->einkaufspreis, 2, ',', '') . "€</span><br>" . $this->getFiles($this->postennummer);
-        $arr['Gesamtpreis'] = $this->bekommePreis_formatted();
+        $arr['Einkaufspreis'] = Posten::formatPrice($this->einkaufspreis * $this->quantity) . "<br><span class=\"text-xs text-text-muted\">Einzelpreis: " . Posten::formatPrice($this->einkaufspreis) . "</span><br>" . $this->getFiles($this->postennummer);
+        $arr['Gesamtpreis'] = Posten::formatPrice($this->bekommePreis());
         $arr['Leistungsnummer'] = (string) $this->leistungsnummer;
         $arr['Anzahl'] = addCommas((string) $this->quantity);
         $arr['MEH'] = $this->meh;
@@ -69,10 +69,10 @@ class Leistung extends Posten
     /* returns the price if no discount is applied, else calculates the discount and returns the according table */
     private function bekommePreisTabelle(): string
     {
-        $price_formatted = number_format($this->preis, 2, ',', '') . "€";
+        $price_formatted = Posten::formatPrice($this->preis);
 
         if ($this->discount != -1) {
-            $discountedPrice = number_format($this->preis - $this->preis * ($this->discount / 100), 2, ',', '') . "€";
+            $discountedPrice = Posten::formatPrice($this->preis - $this->preis * ($this->discount / 100));
             $discount_table = "
 				<table class=\"innerTable\">
 					<tr>
@@ -181,11 +181,11 @@ class Leistung extends Posten
 
     /**
      * @param int $postennummer
-     * @return array<string, string>
+     * @return array<string, string|int>
      */
     public static function getPostenData(int $postennummer): array
     {
-        $query = "SELECT Nummer, Beschreibung, `Einkaufspreis`, SpeziefischerPreis, meh, qty, Leistungsnummer, ohneBerechnung, discount, isInvoice FROM leistung_posten, posten WHERE leistung_posten.Postennummer = posten.Postennummer AND posten.Postennummer = $postennummer";
+        $query = "SELECT Nummer, Beschreibung, `Einkaufspreis`, SpeziefischerPreis, meh, qty, Leistungsnummer, ohneBerechnung, discount, isInvoice, offer_group_id FROM leistung_posten, posten WHERE leistung_posten.Postennummer = posten.Postennummer AND posten.Postennummer = $postennummer";
         $result = DBAccess::selectQuery($query)[0];
 
         $data =  [
@@ -198,6 +198,7 @@ class Leistung extends Posten
             "notcharged" => $result["ohneBerechnung"],
             "isinvoice" => $result["isInvoice"],
             "discount" => $result["discount"],
+            "group" => (int) ($result["offer_group_id"] ?? 0),
         ];
 
         return $data;
@@ -249,6 +250,7 @@ class Leistung extends Posten
     public static function addToOffer(): void
     {
         $offerId = (int) Tools::get("id");
+        OfferGroup::assertEditable($offerId);
 
         $data = [];
         $data['Leistungsnummer'] = (int) Tools::get("lei");
@@ -263,6 +265,7 @@ class Leistung extends Posten
         $data['anzahl'] = (float) Tools::get("anz");
 
         $ids = Posten::insertPosten("leistung", $data, $offerId);
+        OfferGroup::assignFromRequest($offerId, (int) $ids[0]);
 
         $item = self::getOfferItem($offerId, $ids[0]);
         if ($item === false || !$item instanceof Leistung) {
@@ -279,6 +282,11 @@ class Leistung extends Posten
     {
         $orderId = (int) Tools::get("id");
         $itemId = (int) Tools::get("itemId");
+
+        /* wie im Angebot: nur Posten dieses Auftrags (sonst ließe sich über die URL ein fremder Posten ändern) */
+        if (!self::getOrderItem($orderId, $itemId) instanceof Leistung) {
+            JSONResponseHandler::throwError(404, "Leistungsposten gehört nicht zu diesem Auftrag");
+        }
 
         self::writeUpdate($itemId);
 
@@ -303,11 +311,13 @@ class Leistung extends Posten
         $offerId = (int) Tools::get("id");
         $itemId = (int) Tools::get("itemId");
 
+        OfferGroup::assertEditable($offerId);
         if (self::getOfferItem($offerId, $itemId) === false) {
             JSONResponseHandler::throwError(404, "Posten gehört nicht zu diesem Angebot");
         }
 
         self::writeUpdate($itemId);
+        OfferGroup::assignFromRequest($offerId, $itemId);
 
         $item = self::getOfferItem($offerId, $itemId);
         if ($item === false || !$item instanceof Leistung) {

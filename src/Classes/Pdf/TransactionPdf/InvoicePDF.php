@@ -64,7 +64,7 @@ class InvoicePDF extends TransactionPDF
 
         $this->ln();
         $this->Cell(85, 10, "");
-        $this->SetFont("helvetica", "B", size: 12);
+        $this->SetFont("helvetica", "B", 12);
         $this->Cell(60, 10, 'Zwischensumme:', 'T');
         $this->SetFont("helvetica", "", 12);
         $this->Cell(20, 10, $zwischensumme, 'T', 0, 'R');

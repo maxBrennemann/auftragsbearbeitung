@@ -62,7 +62,7 @@ class DocumentLayout
             }
         }
 
-        $defaultOrder = ['item', 'text', 'vehicle'];
+        $defaultOrder = ['item', 'group', 'text', 'vehicle'];
         foreach ($defaultOrder as $type) {
             foreach ($allMap as $key => $entry) {
                 if ($entry['type'] === $type && !isset($usedKeys[$key])) {
@@ -100,5 +100,33 @@ class DocumentLayout
         }
 
         return true;
+    }
+
+    /**
+     * Ersetzt die gespeicherte Reihenfolge vollständig, statt nur die übergebenen Einträge zu
+     * aktualisieren (Einträge, die nicht mehr vorkommen, werden entfernt).
+     *
+     * @param array<int, array{id: int, type: string}> $entries in der gewünschten Reihenfolge
+     */
+    public function replaceItemsOrder(array $entries): bool
+    {
+        DBAccess::deleteQuery("DELETE FROM document_layout WHERE document_type = :documentType AND document_id = :documentId", [
+            "documentType" => $this->documentType,
+            "documentId" => $this->documentId,
+        ]);
+
+        $positions = [];
+        foreach (array_values($entries) as $index => $entry) {
+            $positions[] = [
+                "id" => $entry["id"],
+                "type" => $entry["type"],
+                "position" => $index + 1,
+            ];
+        }
+
+        $status = $this->writeItemsOrder($positions);
+        $this->getLayoutData();
+
+        return $status;
     }
 }

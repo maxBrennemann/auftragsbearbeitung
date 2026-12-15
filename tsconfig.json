@@ -3,13 +3,12 @@
     "types": ["node"],
     "target": "ESNext",
     "module": "ESNext",
-    "moduleResolution": "Node",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
     "strict": true,
     "allowJs": true,
     "checkJs": true,
-    "outDir": "dist",
-    "baseUrl": ".",
-    "paths": {}
+    "outDir": "dist"
   },
   "include": [
     "public/res/js"

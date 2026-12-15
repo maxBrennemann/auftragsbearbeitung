@@ -3,6 +3,7 @@
 namespace Src\Classes\Project;
 
 use Src\Classes\Link;
+use Src\Classes\Controller\FileController;
 use MaxBrennemann\PhpUtilities\DBAccess;
 use MaxBrennemann\PhpUtilities\JSONResponseHandler;
 use MaxBrennemann\PhpUtilities\Tools;
@@ -204,40 +205,64 @@ class Produkt
 
     public static function getFiles(int $idProduct): string
     {
-        $query = "SELECT DISTINCT dateiname AS Datei, originalname, `date` AS Datum, typ as Typ 
-			FROM dateien 
-			LEFT JOIN dateien_produkte 
-                ON dateien_produkte.id_datei = dateien.id 
-			WHERE dateien_produkte.id_produkt = :idProduct";
+        $query = "SELECT DISTINCT dateien.id AS DateiId,
+                dateiname AS Datei,
+                originalname,
+                DATE_FORMAT(`date`, '%d.%m.%Y, %H:%i') AS Uploaddatum,
+                typ AS Typ
+            FROM dateien
+            LEFT JOIN dateien_produkte
+                ON dateien_produkte.id_datei = dateien.id
+            WHERE dateien_produkte.id_produkt = :idProduct";
         $files = DBAccess::selectQuery($query, [
             "idProduct" => $idProduct,
         ]);
 
-        for ($i = 0; $i < sizeof($files); $i++) {
-            $link = Link::getResourcesShortLink($files[$i]['Datei'], "upload");
-
-            $html = "<a target=\"_blank\" rel=\"noopener noreferrer\" href=\"$link\"><img src=\"$link\" width=\"40px\"><p>{$files[$i]['originalname']}</p></a>";
-
-            $files[$i]['Datei'] = $html;
+        foreach ($files as &$file) {
+            $file["Aktionen"] = "<button type=\"button\" class=\"btn-danger btn-icon btn-sm\" data-binding=\"true\" data-fun=\"deleteProductFile\" data-file-id=\"{$file['DateiId']}\" title=\"Datei löschen\" aria-label=\"Datei löschen\">" . Icon::getDefault("trash-2") . "</button>";
+            $file["Datei"] = FileController::renderTableCell($file["Datei"], $file["originalname"]);
+            $file["Typ"] = FileStats::parseFileType($file["Typ"]);
+            $file["Uploaddatum"] = FileController::renderDateCell($file["Uploaddatum"]);
         }
+        unset($file);
 
         $header = [
             "columns" => [
                 "Datei",
                 "Typ",
-                "Datum",
+                "Uploaddatum",
+                "Aktionen",
             ],
             "names" => [
                 "Datei",
                 "Typ",
-                "Datum",
+                "Uploaddatum",
+                "",
             ],
         ];
 
-        $options = [
-            "hideOptions" => ["all"],
-        ];
-        return TableGenerator::create($files, $options, $header); // TODO: add delete option
+        return TableGenerator::create($files, FileController::tableOptions(), $header);
+    }
+
+    public static function deleteFile(): void
+    {
+        $productId = (int) Tools::get("id");
+        $fileId = (int) Tools::get("fileId");
+
+        DBAccess::deleteQuery("DELETE FROM dateien_produkte WHERE id_datei = :fileId AND id_produkt = :productId", [
+            "fileId" => $fileId,
+            "productId" => $productId,
+        ]);
+
+        if (DBAccess::getAffectedRows() === 0) {
+            JSONResponseHandler::throwError(404, "Datei ist diesem Produkt nicht zugeordnet");
+        }
+
+        FileController::deleteIfUnused($fileId);
+
+        JSONResponseHandler::sendResponse([
+            "files" => self::getFiles($productId),
+        ]);
     }
 
     public static function update(): void
@@ -285,5 +310,6 @@ class Produkt
         }
 
         DBAccess::insertMultiple($query, $values);
+        $uploadHandler->sendResponse($files);
     }
 }

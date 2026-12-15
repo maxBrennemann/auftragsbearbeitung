@@ -1,17 +1,17 @@
-﻿import { addBindings, getVariable } from "js-classes/bindings"
-import { ajax } from "js-classes/ajax";
+﻿import { ajax } from "js-classes/ajax";
+import { addBindings, getVariable } from "js-classes/bindings"
 import { notification } from "js-classes/notifications";
-
-import { getItemsTable, initInvoiceItems } from "../classes/invoiceItems";
-import { initFileUploader } from "../classes/upload";
-import { initImagePreviewListener } from "../classes/imagePreview";
-import { loader } from "../classes/helpers";
 
 import { initColors } from "../auftrag/colorManager";
 import { initNotes } from "../auftrag/noteStepManager";
 import { initOrderManager } from "../auftrag/orderManager";
+import { initTimeTransfer, reloadTimeTransfer } from "../auftrag/timeTransfer";
 import { initVehicles } from "../auftrag/vehicleManager";
-
+import { notifyFailure } from "../classes/feedback";
+import { closePopupFor, createPopup, loader } from "../classes/helpers";
+import { initImagePreviewListener } from "../classes/imagePreview";
+import { getItemsTable, initInvoiceItems, refreshItems } from "../classes/invoiceItems";
+import { initFileUploader } from "../classes/upload";
 import { FunctionMap } from "../types/types";
 
 import "../auftrag/calculateGas";
@@ -61,6 +61,13 @@ const initCode = async () => {
             "location": `/api/v1/order/${orderConfig.auftragsId}/add-files`,
         },
     });
+    /* neu hochgeladene Dateien sofort in der Liste zeigen (die Antwort enthält die gerenderte Liste) */
+    document.querySelector('input[data-type="order"]')?.addEventListener("fileUploaded", (e: Event) => {
+        const html = (e as CustomEvent).detail?.filesHtml;
+        if (typeof html === "string") {
+            renderOrderFiles(html);
+        }
+    });
     initOrderManager(orderConfig.auftragsId);
     initNotes(orderConfig.auftragsId);
     initVehicles(getCustomerId(), orderConfig.auftragsId);
@@ -69,6 +76,13 @@ const initCode = async () => {
     orderConfig.table = await getItemsTable("auftragsPostenTable", orderConfig.auftragsId, "order");
     orderConfig.table.addEventListener("rowInsert", reloadPostenListe);
     initInvoiceItems(orderConfig.auftragsId);
+    initTimeTransfer(orderConfig.auftragsId, refreshItems);
+
+    /* Posten hinzugefügt, gelöscht, verschoben: Rechnungsposten neu laden; ein gelöschter Zeitposten gibt seine erfassten Zeiten wieder frei */
+    document.addEventListener("itemsChanged", () => {
+        reloadPostenListe();
+        reloadTimeTransfer();
+    });
 }
 
 fnNames.click_deleteOrderFile = (e: any) => {
@@ -79,10 +93,19 @@ fnNames.click_deleteOrderFile = (e: any) => {
     }
 
     ajax.delete(`/api/v1/order/${orderConfig.auftragsId}/files/${fileId}`).then((r: any) => {
-        const showFilePrev = document.getElementById("showFilePrev") as HTMLElement;
-        showFilePrev.innerHTML = r.data.files;
-        initImagePreviewListener();
+        if (!r.success) {
+            notification(r.error ?? "Die Datei konnte nicht gelöscht werden", "failure");
+            return;
+        }
+        renderOrderFiles(r.data.files);
     });
+}
+
+/* js-classes bindet pro Element: die Löschen-Buttons der neu gezeichneten Liste brauchen eine neue Bindung */
+const renderOrderFiles = (html: string): void => {
+    (document.getElementById("showFilePrev") as HTMLElement).innerHTML = html;
+    initImagePreviewListener();
+    addBindings(fnNames);
 }
 
 /* changes the contact person connected with the order */
@@ -92,10 +115,10 @@ const changeContact = (e: any) => {
     ajax.post(`/api/v1/order/${orderConfig.auftragsId}/contact-person`, {
         "idContact": value,
     }).then(r => {
-        if (r.data.status == "success") {
+        if (r.data?.status == "success") {
             notification("", "success");
         } else {
-            notification("", "failure");
+            notifyFailure(r, "Der Ansprechpartner konnte nicht geändert werden.");
         }
     });
 }
@@ -133,15 +156,6 @@ fnNames.click_toggleInvoiceItems = e => {
     });
 }
 
-fnNames.click_showMoreOrderHistory = e => {
-    const orderHistory = document.querySelector(".orderHistory") as HTMLElement;
-    const elements = orderHistory.querySelectorAll(".hidden");
-    elements.forEach(el => {
-        el.classList.remove("hidden");
-    });
-    e.target.classList.add("hidden");
-}
-
 const reloadPostenListe = async () => {
     const response = await ajax.get(`/api/v1/order-items/${orderConfig.auftragsId}/invoice`);
     (document.getElementById("invoicePostenTable") as HTMLElement).innerHTML = response.data["invoicePostenTable"];
@@ -159,16 +173,24 @@ fnNames.click_setPayed = () => {
         return;
     }
 
-    ajax.post(`/invoice/${invoiceId}/paid`, {
+    return ajax.post(`/api/v1/invoice/${invoiceId}/paid`, {
         "date": date,
         "paymentType": paymentType,
-    }).then(r => {
-        if (r.data.status == "success") {
-            (document.getElementById("orderPaymentState") as HTMLElement).innerHTML = `<p>Die Rechnung wurde am ${date} mit ${paymentType} bezahlt.</p>
-                <button class="btn-primary mt-2" data-binding="true" data-fun="setUnpaid">Als unbezahlt markieren</button>`;
-            addBindings(fnNames);
+    }).then((r: any) => {
+        if (r.data?.status !== "success") {
+            notifyFailure(r, "Die Zahlung konnte nicht gespeichert werden.");
+            return;
         }
+
+        /* der Zahlungsstand wird serverseitig gerendert (orderFinishedView.php) */
+        reloadWithNotice("Zahlung gespeichert.", "success");
     });
+}
+
+/* Hinweise überleben das Neuladen über die Persistenz von js-classes (global.ts: setNotificationPersistance) */
+const reloadWithNotice = (message: string, type: "success" | "warning"): void => {
+    notification(message, type, "", type === "warning" ? 15000 : 5000);
+    window.location.reload();
 }
 
 fnNames.click_createCreditNote = () => {
@@ -195,22 +217,23 @@ fnNames.click_createCreditNote = () => {
     }
 
     const invoiceId = getVariable("invoiceId");
-    ajax.post(`/api/v1/invoice/${invoiceId}/credit-notes`, {
+    return ajax.post(`/api/v1/invoice/${invoiceId}/credit-notes`, {
         "orderId": getOrderId(),
         "amount": amount,
         "reason": reason,
         "sendMail": sendMail ? 1 : 0,
     }).then((r: any) => {
         if (!r.success || r.data?.status !== "success") {
-            notification("", "failure", r.error ?? r.data?.message ?? "Die Gutschrift konnte nicht erstellt werden");
+            notifyFailure(r, "Die Gutschrift konnte nicht erstellt werden.");
             return;
         }
 
         if (r.data.mailRequested && !r.data.mailSent) {
-            alert(`Gutschrift Nr. ${r.data.number} wurde erstellt, konnte aber nicht per E-Mail versendet werden.`);
+            reloadWithNotice(`Gutschrift Nr. ${r.data.number} wurde erstellt, konnte aber nicht per E-Mail versendet werden.`, "warning");
+            return;
         }
 
-        window.location.reload();
+        reloadWithNotice(`Gutschrift Nr. ${r.data.number} wurde erstellt.`, "success");
     });
 }
 
@@ -222,11 +245,11 @@ fnNames.click_sendCreditNote = (e: any) => {
     }
 
     const invoiceId = getVariable("invoiceId");
-    ajax.post(`/api/v1/invoice/${invoiceId}/credit-notes/${creditNoteId}/send`, {
+    return ajax.post(`/api/v1/invoice/${invoiceId}/credit-notes/${creditNoteId}/send`, {
         "orderId": getOrderId(),
     }).then((r: any) => {
         if (!r.success || r.data?.status !== "success") {
-            notification("", "failure", r.error ?? r.data?.message ?? "Die Gutschrift konnte nicht versendet werden");
+            notifyFailure(r, "Die Gutschrift konnte nicht versendet werden.");
             return;
         }
         notification("", "success");
@@ -240,24 +263,13 @@ fnNames.click_setUnpaid = () => {
 
     const invoiceId = getVariable("invoiceId");
 
-    ajax.delete(`/invoice/${invoiceId}/paid`).then(r => {
-        if (r.data.status == "success") {
-            (document.getElementById("orderPaymentState") as HTMLElement).innerHTML = `<p>Die Rechnung wurde noch nicht beglichen.</p>
-                <label>
-                    <input type="date" id="inputPayDate" class="input-primary">
-                </label>
-                <select id="paymentType" class="input-primary">
-                    <option value="unbezahlt">Unbezahlt</option>
-                    <option value="ueberweisung">Überweisung</option>
-                    <option value="bar">Bar</option>
-                    <option value="paypal">PayPal</option>
-                    <option value="kreditkarte">Kreditkarte</option>
-                    <option value="amazonpay">AmazonPay</option>
-                    <option value="weiteres">Weiteres</option>
-                </select>
-                <button class="btn-primary" data-binding="true" data-fun="setPayed">Rechnung wurde bezahlt</button>`;
-            addBindings(fnNames);
+    return ajax.delete(`/api/v1/invoice/${invoiceId}/paid`).then((r: any) => {
+        if (r.data?.status !== "success") {
+            notifyFailure(r, "Der Zahlungsstand konnte nicht geändert werden.");
+            return;
         }
+
+        reloadWithNotice("Rechnung ist wieder als unbezahlt markiert.", "success");
     });
 }
 
@@ -274,19 +286,22 @@ const initInvoice = () => {
 
 fnNames.click_recreateInvoice = () => {
     const invoiceId = getVariable("invoiceId");
-    ajax.post(`/api/v1/invoice/${invoiceId}/complete`, {
+    return ajax.post(`/api/v1/invoice/${invoiceId}/complete`, {
         "orderId": getOrderId(),
-    }).then(r => {
-        if (r.data.status !== "success") {
-            notification("", "failure", r.data.message);
-            const invoiceEmbed = document.getElementById("invoiceEmbed") as HTMLEmbedElement;
-            const src = invoiceEmbed.src;
-            invoiceEmbed.src = "";
-            invoiceEmbed.src = src;
-            const el = document.getElementById("showMissingFileWarning") as HTMLDivElement;
-            el.classList.add("hidden");
+    }).then((r: any) => {
+        if (r.data?.status !== "success") {
+            notifyFailure(r, "Die Rechnung konnte nicht neu erstellt werden.");
             return;
         }
+
+        /* neu erzeugte Datei anzeigen und den Hinweis auf die fehlende Datei ausblenden */
+        const invoiceEmbed = document.getElementById("invoiceEmbed") as HTMLEmbedElement;
+        const src = invoiceEmbed.src;
+        invoiceEmbed.src = "";
+        invoiceEmbed.src = src;
+        const el = document.getElementById("showMissingFileWarning") as HTMLDivElement;
+        el.classList.add("hidden");
+        el.classList.remove("flex");
         notification("", "success");
     });
 }
@@ -305,21 +320,22 @@ fnNames.click_cancelInvoice = () => {
     }
 
     const invoiceId = getVariable("invoiceId");
-    ajax.post(`/api/v1/invoice/${invoiceId}/cancel`, {
+    return ajax.post(`/api/v1/invoice/${invoiceId}/cancel`, {
         "orderId": getOrderId(),
         "reason": reason,
         "sendMail": sendMail ? 1 : 0,
     }).then((r: any) => {
         if (!r.success || r.data?.status !== "success") {
-            notification("", "failure", r.error ?? r.data?.message ?? "Die Rechnung konnte nicht storniert werden");
+            notifyFailure(r, "Die Rechnung konnte nicht storniert werden.");
             return;
         }
 
         if (r.data.mailRequested && !r.data.mailSent) {
-            alert(`Stornorechnung Nr. ${r.data.number} wurde erstellt, konnte aber nicht per E-Mail versendet werden.`);
+            reloadWithNotice(`Stornorechnung Nr. ${r.data.number} wurde erstellt, konnte aber nicht per E-Mail versendet werden.`, "warning");
+            return;
         }
 
-        window.location.reload();
+        reloadWithNotice(`Stornorechnung Nr. ${r.data.number} wurde erstellt.`, "success");
     });
 }
 
@@ -333,6 +349,62 @@ fnNames.click_showInvoicePreview = () => {
     const el = document.querySelector("#showInvoicePreview") as HTMLElement;
     const link = el.dataset.link ?? location.href;
     location.href = link;
+}
+
+/* Auftragsbestätigung: standardmäßig mit Preisen, wahlweise nur mit Leistungsliste */
+fnNames.click_showOrderConfirmation = () => {
+    const orderId = getOrderId();
+    const div = document.createElement("div");
+
+    const title = document.createElement("h3");
+    title.className = "font-semibold";
+    title.textContent = "Auftragsbestätigung";
+
+    const hint = document.createElement("p");
+    hint.className = "field-hint";
+    hint.textContent = "Bestätigt dem Kunden Umfang, Termin und Preis des Auftrags. Bezug ist die Auftragsnummer.";
+
+    const label = document.createElement("label");
+    label.className = "inline-flex items-center gap-1.5 mt-3 text-sm";
+    const pricesCheckbox = document.createElement("input");
+    pricesCheckbox.type = "checkbox";
+    pricesCheckbox.checked = true;
+    label.append(pricesCheckbox, "Preise anzeigen");
+
+    div.append(title, hint, label);
+    const btnContainer = createPopup(div);
+    const prices = () => pricesCheckbox.checked ? "1" : "0";
+
+    const previewBtn = document.createElement("button");
+    previewBtn.className = "btn-secondary ml-2";
+    previewBtn.textContent = "Vorschau";
+    previewBtn.addEventListener("click", () => {
+        window.open(`/api/v1/order/${orderId}/confirmation/pdf?prices=${prices()}`, "_blank");
+    });
+
+    const sendBtn = document.createElement("button");
+    sendBtn.className = "btn-primary ml-2";
+    sendBtn.textContent = "Per E-Mail senden";
+    sendBtn.addEventListener("click", () => {
+        if (!confirm("Auftragsbestätigung per E-Mail an den Kunden senden?")) {
+            return;
+        }
+
+        sendBtn.disabled = true;
+        ajax.post(`/api/v1/order/${orderId}/confirmation/send`, {
+            "prices": prices(),
+        }).then((r: any) => {
+            sendBtn.disabled = false;
+            if (!r.success || r.data?.status !== "success") {
+                notifyFailure(r, "Die Auftragsbestätigung konnte nicht versendet werden.");
+                return;
+            }
+            notification("", "success");
+            closePopupFor(btnContainer);
+        });
+    });
+
+    btnContainer.append(previewBtn, sendBtn);
 }
 
 loader(initCode);

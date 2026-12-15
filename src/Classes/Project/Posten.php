@@ -34,6 +34,16 @@ abstract class Posten
     protected int $postennummer;
     protected int $position = 0;
 
+    /**
+     * Einheitliches Preisformat der Posten-Tabelle, wie Intl.NumberFormat("de-DE") im Frontend
+     * (Summenzeile): Tausenderpunkt, Komma, geschütztes Leerzeichen vor €, z. B. "1.234,50 €".
+     * PDFs und andere Ausgaben nutzen weiterhin die *_formatted()-Methoden.
+     */
+    public static function formatPrice(float $value): string
+    {
+        return number_format($value, 2, ',', '.') . "\u{00A0}€";
+    }
+
     public function getPosition(): int
     {
         return $this->position;
@@ -218,11 +228,6 @@ abstract class Posten
     {
         $parsedData = [];
 
-        $mLenQuantity = 0;
-        $mLenPrice = 0;
-        $mLenTotalPrice = 0;
-        $mLenPurchasePrice = 0;
-
         foreach ($items as $value) {
             $item = [];
             $item["type"] = "posten";
@@ -246,24 +251,7 @@ abstract class Posten
             $item["purchasePrice"] = $value["Einkaufspreis"];
             $item["extraData"] = $value["extraData"] ?? [];
 
-            if ($item["type"] == "time") {
-                $mLenQuantity = max($mLenQuantity, strlen((string) $value["quantityAbsolute"]));
-            } else {
-                $mLenQuantity = max($mLenQuantity, strlen((string) $item["quantity"]));
-            }
-
-            $mLenPrice = max($mLenPrice, strlen((string) $item["price"]));
-            $mLenTotalPrice = max($mLenTotalPrice, strlen((string) $item["totalPrice"]));
-            $mLenPurchasePrice = max($mLenPurchasePrice, strlen((string) $item["purchasePrice"]));
-
             $parsedData[] = $item;
-        }
-
-        foreach ($parsedData as $key => $value) {
-            $parsedData[$key]["quantity"] = str_pad((string) $value["quantity"], $mLenQuantity, " ", STR_PAD_LEFT);
-            $parsedData[$key]["price"] = str_pad((string) $value["price"], $mLenPrice, " ", STR_PAD_LEFT);
-            $parsedData[$key]["totalPrice"] = str_pad((string) $value["totalPrice"], $mLenTotalPrice, " ", STR_PAD_LEFT);
-            $parsedData[$key]["purchasePrice"] = str_pad((string) $value["purchasePrice"], $mLenPurchasePrice, " ", STR_PAD_LEFT);
         }
 
         return $parsedData;
@@ -381,6 +369,30 @@ abstract class Posten
      * Deletes a posten of any type together with its type specific rows, closes the gap in the
      * positions and answers with the new order total, so the frontend can refresh its sum.
      */
+    /**
+     * Hängt Dateien an einen Posten (dateien_posten), z. B. Lieferantenrechnungen zum Einkaufspreis.
+     * Angezeigt werden sie in der Postentabelle über getFiles().
+     */
+    public static function addFiles(): void
+    {
+        $itemId = (int) Tools::get("itemId");
+        $item = DBAccess::selectQuery("SELECT Postennummer FROM posten WHERE Postennummer = :itemId", [
+            "itemId" => $itemId,
+        ]);
+
+        if (empty($item)) {
+            JSONResponseHandler::throwError(404, "Posten nicht gefunden");
+        }
+
+        $uploadHandler = new UploadHandler();
+        $files = $uploadHandler->uploadMultiple();
+
+        $values = array_map(fn($file) => [(int) $file["id"], $itemId], $files);
+        DBAccess::insertMultiple("INSERT INTO dateien_posten (id_file, id_posten) VALUES ", $values);
+
+        $uploadHandler->sendResponse($files);
+    }
+
     public static function delete(): void
     {
         $idItem = (int) Tools::get("itemId");
@@ -396,6 +408,10 @@ abstract class Posten
 
         $orderId = (int) $data[0]["Auftragsnummer"];
         $offerId = (int) $data[0]["offer_id"];
+
+        if ($offerId > 0) {
+            OfferGroup::assertEditable($offerId);
+        }
 
         /* none of these tables has a foreign key on posten, so nothing is cleaned up implicitly */
         $params = ["id" => $idItem];
@@ -436,7 +452,44 @@ abstract class Posten
 
     public static function updateOfferPositions(): void
     {
-        self::updatePositions("offer_id", (int) Tools::get("id"));
+        $offerId = (int) Tools::get("id");
+        OfferGroup::assertEditable($offerId);
+        self::updatePositions("offer_id", $offerId, false);
+
+        /* offers have one document order (texts, variants, shared items), the dragged order is merged into it */
+        OfferLayout::forOfferId($offerId)?->syncFromItemPositions();
+
+        JSONResponseHandler::sendResponse([
+            "status" => "success",
+        ]);
+    }
+
+    /**
+     * Sets posten.position of the given posten to their index in $ids (1-based). Posten of the parent
+     * that are not listed are appended afterwards in their current order.
+     *
+     * @param array<int, int> $ids
+     */
+    public static function storePositions(string $parentColumn, int $parentId, array $ids): void
+    {
+        if (!in_array($parentColumn, ["offer_id", "Auftragsnummer"], true)) {
+            throw new \InvalidArgumentException("Unknown parent column");
+        }
+
+        $rows = DBAccess::selectQuery("SELECT Postennummer FROM posten WHERE $parentColumn = :parentId ORDER BY position, Postennummer", [
+            "parentId" => $parentId,
+        ]);
+        $current = array_map(fn($row) => (int) $row["Postennummer"], $rows);
+
+        $ids = array_values(array_intersect(array_unique($ids), $current));
+        $newOrder = array_merge($ids, array_values(array_diff($current, $ids)));
+
+        foreach ($newOrder as $index => $id) {
+            DBAccess::updateQuery("UPDATE posten SET position = :position WHERE Postennummer = :id", [
+                "position" => $index + 1,
+                "id" => $id,
+            ]);
+        }
     }
 
     /**
@@ -444,7 +497,7 @@ abstract class Posten
      * only a part of the posten (filter "Rechnungsposten ausblenden"), so the listed posten are
      * rearranged among the position slots they already occupy and all others keep their place.
      */
-    private static function updatePositions(string $parentColumn, int $parentId): void
+    private static function updatePositions(string $parentColumn, int $parentId, bool $respond = true): void
     {
         $ids = json_decode((string) Tools::get("positions"), true);
         if (!is_array($ids) || $parentId <= 0) {
@@ -475,9 +528,11 @@ abstract class Posten
             ]);
         }
 
-        JSONResponseHandler::sendResponse([
-            "status" => "success",
-        ]);
+        if ($respond) {
+            JSONResponseHandler::sendResponse([
+                "status" => "success",
+            ]);
+        }
     }
 
     public static function addPosition(int $orderId): void
@@ -523,11 +578,20 @@ abstract class Posten
      * to an order. The offer keeps its own rows, so an accepted offer can still be displayed and
      * reprinted exactly as it was offered, independent of later changes to the order.
      */
-    public static function copyOfferItemsToOrder(int $offerId, int $orderId): void
+    /**
+     * @param int|null $groupId null: alle Posten; sonst nur gemeinsame Posten und die der Variante
+     *   (0 = nur gemeinsame Posten)
+     */
+    public static function copyOfferItemsToOrder(int $offerId, int $orderId, ?int $groupId = null): void
     {
-        $items = DBAccess::selectQuery("SELECT Postennummer FROM posten WHERE offer_id = :offerId ORDER BY position;", [
-            "offerId" => $offerId,
-        ]);
+        $params = ["offerId" => $offerId];
+        $groupCondition = "";
+        if ($groupId !== null) {
+            $groupCondition = "AND (offer_group_id IS NULL OR offer_group_id = :groupId)";
+            $params["groupId"] = $groupId;
+        }
+
+        $items = DBAccess::selectQuery("SELECT Postennummer FROM posten WHERE offer_id = :offerId $groupCondition ORDER BY position;", $params);
 
         foreach ($items as $item) {
             $sourceId = (int) $item["Postennummer"];
@@ -574,6 +638,11 @@ abstract class Posten
                     "sourceId" => $sourceId,
                 ]);
             }
+        }
+
+        /* items of other variants leave gaps, the order numbers its items 1..n */
+        if ($groupId !== null) {
+            self::storePositions("Auftragsnummer", $orderId, []);
         }
     }
 

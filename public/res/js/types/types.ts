@@ -1,8 +1,11 @@
-export type FunctionMap = Record<string, (...args: any[]) => void>;
+/* Gibt ein Click-Handler ein Promise zurück, sperrt js-classes den Button bis zum Ende (Doppelklick-Schutz). */
+export type FunctionMap = Record<string, (...args: any[]) => void | Promise<unknown>>;
 
 export interface TableHeader {
     key: string;
     label: string;
+    /** Spaltenausrichtung; "right" für Beträge und Mengen (Kopf und Zellen rechtsbündig) */
+    align?: "left" | "right";
 }
 
 export interface TableOptions {

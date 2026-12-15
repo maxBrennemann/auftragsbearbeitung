@@ -71,7 +71,14 @@ class InvoiceHelper
                 DATE_FORMAT(DATE_ADD(invoice.creation_date, INTERVAL $dueIn DAY), '%d.%m.%Y') AS Faelligkeitsdatum,
 				IF(kunde.Firmenname = '', CONCAT(kunde.Vorname, ' ', kunde.Nachname), kunde.Firmenname) AS 'Name',
 				CONCAT(FORMAT($openAmount, 2, 'de_DE'), ' €') AS Summe,
-                CONCAT(FORMAT($openAmount * $mult, 2, 'de_DE'), ' €') AS Summe_mwst
+                CONCAT(FORMAT($openAmount * $mult, 2, 'de_DE'), ' €') AS Summe_mwst,
+                COALESCE((SELECT CONCAT(
+                        CASE r.level WHEN 1 THEN 'Erinnerung' WHEN 2 THEN '1. Mahnung' ELSE '2. Mahnung' END,
+                        ' (', DATE_FORMAT(r.sent_date, '%d.%m.%Y'), ')')
+                    FROM invoice_reminder r
+                    WHERE r.invoice_id = invoice.id
+                    ORDER BY r.level DESC, r.sent_date DESC
+                    LIMIT 1), '') AS Mahnstufe
 			FROM auftrag, kunde, invoice
 			WHERE auftrag.Kundennummer = kunde.Kundennummer 
 				AND Rechnungsnummer != 0

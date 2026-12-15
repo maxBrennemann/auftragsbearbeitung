@@ -40,10 +40,13 @@ class OrderItemRoutes extends Routes
      * @uses Classes\Project\Leistung::add()
      * @uses Classes\Project\Zeit::addToOffer()
      * @uses Classes\Project\Leistung::addToOffer()
+     * @uses Classes\Project\Posten::addFiles()
      */
     protected static $postRoutes = [
         "/order-items/{id}/times" => [\Src\Classes\Project\Zeit::class, "add"],
         "/order-items/{id}/services" => [\Src\Classes\Project\Leistung::class, "add"],
+        /* {type}: time/service/product aus der Postentabelle (invoiceItems.ts), für die Zuordnung egal */
+        "/order-items/{type}/{itemId}/add-files" => [\Src\Classes\Project\Posten::class, "addFiles"],
 
         "/order-items/offer/{id}/times" => [\Src\Classes\Project\Zeit::class, "addToOffer"],
         "/order-items/offer/{id}/services" => [\Src\Classes\Project\Leistung::class, "addToOffer"],

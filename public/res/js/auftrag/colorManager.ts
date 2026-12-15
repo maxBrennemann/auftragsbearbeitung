@@ -2,11 +2,14 @@
 import { Colorpicker } from "colorpicker/colorpicker";
 import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings";
+import { notification } from "js-classes/notifications";
 
-import { createPopup } from "../classes/helpers";
+import { notifyFailure } from "../classes/feedback";
+import { closePopupFor, createPopup } from "../classes/helpers";
 
 var id: number;
 var cp: Colorpicker;
+let colorPopup: HTMLElement | null = null;
 const addToOrderColors: string[] = [];
 const fnNames: { [key: string]: (...args: any[]) => void } = {};
 
@@ -22,7 +25,7 @@ fnNames.click_addColor = () => {
 
     c.addEventListener("mouseup", colorPanelMouseUp);
 
-    createPopup(div);
+    colorPopup = createPopup(div);
 
     const colorInputHex = document.querySelector("input.colorInput.jscolor") as HTMLInputElement;
     colorInputHex.addEventListener("change", checkHexCode);
@@ -49,104 +52,121 @@ const colorPanelMouseUp = () => {
     }
 }
 
+/* js-classes bindet pro Element, neu gezeichnete Entfernen-Buttons brauchen daher eine neue Bindung */
+const renderOrderColors = (html: string): void => {
+    (document.getElementById("showColors") as HTMLElement).innerHTML = html;
+    addBindings(fnNames);
+}
+
 fnNames.click_removeColor = e => {
-    var colorId = e.currentTarget.dataset.colorId;
+    const colorId = e.currentTarget.dataset.colorId;
     ajax.delete(`/api/v1/order/${id}/colors/${colorId}`).then((r: any) => {
-        const showColors = document.getElementById("showColors") as HTMLElement;
-        showColors.innerHTML = r.data.colors;
+        if (!r.success) {
+            notifyFailure(r, "Die Farbe konnte nicht entfernt werden.");
+            return;
+        }
+        renderOrderColors(r.data.colors);
     });
 }
 
-/**
- * you can select multiple existing colors, which are added to this variable via the function
- * beneath;
- */
+const toggleExistingColor = (card: HTMLElement): void => {
+    const colorId = card.dataset.colorId;
+    if (colorId === undefined) {
+        return;
+    }
+
+    const selected = card.getAttribute("aria-pressed") !== "true";
+    card.setAttribute("aria-pressed", String(selected));
+
+    const index = addToOrderColors.indexOf(colorId);
+    if (selected && index === -1) {
+        addToOrderColors.push(colorId);
+    } else if (!selected && index !== -1) {
+        addToOrderColors.splice(index, 1);
+    }
+}
+
+/* Auswahl „Aus Bestand“: mehrere vorhandene Farben anklicken und gemeinsam übernehmen */
 fnNames.click_toggleCS = async () => {
+    addToOrderColors.length = 0;
+
     const template = document.getElementById("templateExistingColor") as HTMLTemplateElement;
-	const div = document.createElement("div");
-	div.appendChild(template.content.cloneNode(true));
-    const settingsContainer = createPopup(div);
+    const div = document.createElement("div");
+    div.appendChild(template.content.cloneNode(true));
+    colorPopup = createPopup(div);
 
     const existingColorsTemplate = await ajax.get(`/api/v1/template/colors/render`);
-    const container = div.querySelector("div") as HTMLDivElement;
+    const container = div.querySelector("[data-existing-colors]") as HTMLDivElement;
     container.innerHTML = existingColorsTemplate.data.template;
 
     const sendColorsBtn = document.createElement("button");
-    sendColorsBtn.classList.add("btn-primary");
-    sendColorsBtn.innerHTML = "Farbe(n) übernehmen";
+    sendColorsBtn.className = "btn-primary";
+    sendColorsBtn.textContent = "Ausgewählte übernehmen";
     sendColorsBtn.addEventListener("click", addSelectedColors, false);
-    settingsContainer.appendChild(sendColorsBtn);
+    colorPopup.appendChild(sendColorsBtn);
 
-    const elements = div.getElementsByClassName("singleColorContainer");
-    Array.from(elements).forEach(element => {
-        element.addEventListener("click", (e) => {
-            (e.currentTarget as HTMLElement).classList.toggle("bg-white");
-            (e.currentTarget as HTMLElement).classList.toggle("italic");
-            (e.currentTarget as HTMLElement).classList.toggle("rounded-md");
-
-            let id = (e.currentTarget as HTMLElement).dataset.colorId;
-
-            if (id === undefined) {
-                return;
+    container.querySelectorAll<HTMLElement>(".singleColorContainer").forEach(card => {
+        card.addEventListener("click", () => toggleExistingColor(card));
+        card.addEventListener("keydown", (e: KeyboardEvent) => {
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                toggleExistingColor(card);
             }
-
-            if (addToOrderColors.includes(id)) {
-                let index = addToOrderColors.indexOf(id);
-                addToOrderColors.slice(index, -1);
-            } else {
-                addToOrderColors.push(id);
-            }
-        }, false);
+        });
     });
 }
 
-/**
- * adds all selected colors to the order;
- */
+const closeColorPopup = (): void => {
+    if (colorPopup) {
+        closePopupFor(colorPopup);
+        colorPopup = null;
+    }
+}
+
 function addSelectedColors() {
+    if (addToOrderColors.length === 0) {
+        notification("Bitte mindestens eine Farbe auswählen.", "failure");
+        return;
+    }
+
     ajax.post(`/api/v1/order/${id}/colors/multiple`, {
         "colors": JSON.stringify(addToOrderColors),
     }).then((r: any) => {
-        const showColors = document.getElementById("showColors") as HTMLElement;
-        showColors.innerHTML = r.data.colors;
-
-        const elements = document.getElementsByClassName("colorInput");
-        for (let i = 0; i < elements.length; i++) {
-            (elements[i] as HTMLInputElement).value = "";
+        if (!r.success) {
+            notifyFailure(r, "Die Farben konnten nicht übernommen werden.");
+            return;
         }
+        renderOrderColors(r.data.colors);
+        addToOrderColors.length = 0;
+        closeColorPopup();
+        notification("", "success");
     });
 }
 
-/**
- * sends the newly created color to the backend;
- * then resets the form and shows the newly added color
- */
+/* legt eine neue Farbe an und ordnet sie dem Auftrag zu */
 function sendColor() {
-    const elements = document.getElementsByClassName("colorInput");
-    var data = [], currVal;
-
-    for (let i = 0; i < elements.length; i++) {
-        currVal = (elements[i] as HTMLInputElement).value;
-        if (currVal == null || currVal == "") {
-            alert("Felder dürfen nicht leer sein!");
-            return null;
-        }
-        data.push(currVal);
+    const elements = Array.from(document.querySelectorAll<HTMLInputElement>("#selectColor .colorInput"));
+    const empty = elements.find(el => el.value.trim() === "");
+    if (empty) {
+        notification("Bitte alle Felder ausfüllen.", "failure");
+        empty.focus();
+        return;
     }
 
+    const data = elements.map(el => el.value.trim());
     ajax.post(`/api/v1/order/${id}/colors/add`, {
         "colorName": data[0],
         "hexValue": data[3],
         "shortName": data[1],
         "producer": data[2],
     }).then((r: any) => {
-        const showColors = document.getElementById("showColors") as HTMLElement;
-        showColors.innerHTML = r.data.colors;
-
-        const elements = document.getElementsByClassName("colorInput");
-        for (let i = 0; i < elements.length; i++) {
-            (elements[i] as HTMLInputElement).value = "";
+        if (!r.success) {
+            notifyFailure(r, "Die Farbe konnte nicht angelegt werden.");
+            return;
         }
+        renderOrderColors(r.data.colors);
+        closeColorPopup();
+        notification("", "success");
     });
 }
 

@@ -5,7 +5,6 @@ namespace Src\Classes\Project;
 use Src\Classes\Link;
 use Src\Classes\Controller\FileController;
 use Src\Classes\Models\Auftragstyp;
-use Src\Classes\Notification\NotifiableEntity;
 use Src\Classes\Notification\NotificationManager;
 use Src\Classes\Notification\NotificationType;
 
@@ -14,7 +13,7 @@ use MaxBrennemann\PhpUtilities\JSONResponseHandler;
 use MaxBrennemann\PhpUtilities\Tools;
 use Src\Classes\Controller\TemplateController;
 
-class Auftrag implements NotifiableEntity
+class Auftrag
 {
     private int $Auftragsnummer;
     private string $Auftragsbezeichnung;
@@ -532,10 +531,16 @@ class Auftrag implements NotifiableEntity
         $orderId = (int) Tools::get("id");
         DBAccess::updateQuery("UPDATE auftrag SET `status` = :orderStatus WHERE Auftragsnummer = :orderId", [
             "orderId" => $orderId,
-            "orderStatus" => OrderState::Finished,
+            /* ->value: DBAccess bindet Enum-Objekte nicht, die Query schlug dadurch fehl */
+            "orderStatus" => OrderState::Finished->value,
         ]);
 
-        NotificationManager::addNotification(null, NotificationType::ORDER_FINISHED, "Auftrag $orderId wurde abgeschlossen", $orderId);
+        $title = DBAccess::selectQuery("SELECT Auftragsbezeichnung FROM auftrag WHERE Auftragsnummer = :orderId", [
+            "orderId" => $orderId,
+        ])[0]["Auftragsbezeichnung"] ?? "";
+        $content = trim("Auftrag $orderId wurde abgeschlossen" . ($title !== "" ? ": $title" : ""));
+
+        NotificationManager::addNotification(null, NotificationType::ORDER_FINISHED, $content, $orderId);
 
         JSONResponseHandler::returnOK();
     }
@@ -592,7 +597,7 @@ class Auftrag implements NotifiableEntity
 
         $fromOfferId = (int) Tools::get("fromOffer");
         if ($fromOfferId > 0) {
-            Angebot::attachToOrder($fromOfferId, $orderId);
+            Angebot::attachToOrder($fromOfferId, $orderId, (int) Tools::get("offerGroup"));
         }
 
         JSONResponseHandler::sendResponse($data);
@@ -603,7 +608,7 @@ class Auftrag implements NotifiableEntity
         $query = "SELECT DISTINCT dateien.id AS DateiId,
                 dateiname AS Datei,
                 originalname,
-                DATE_FORMAT(`date`, '%d.%m.%Y %H:%i:%s') AS Uploaddatum,
+                DATE_FORMAT(`date`, '%d.%m.%Y, %H:%i') AS Uploaddatum,
                 typ as Typ
             FROM dateien
             LEFT JOIN dateien_auftraege
@@ -614,26 +619,10 @@ class Auftrag implements NotifiableEntity
         ]);
 
         foreach ($files as &$file) {
-            $filePath = FileController::getPath($file["Datei"]);
-            $type = file_exists($filePath)
-                && (exif_imagetype($filePath) != false)
-                && getimagesize($filePath) != false
-                    ? "image"
-                    : "file";
-
-            $fileData = [
-                "type" => $type,
-                "link" => Link::getUploadResourceLink($file["Datei"], $file["originalname"]),
-                "alt"  => $file["originalname"],
-                "name" => $file["originalname"],
-                "file" => $file["Datei"],
-            ];
-
-            $file["Aktionen"] = "<button class=\"btn-delete\" data-binding=\"true\" data-fun=\"deleteOrderFile\" data-file-id=\"{$file['DateiId']}\" title=\"Datei löschen\">" . Icon::getDefault("iconDelete") . "</button>";
-            $file["Datei"] = TemplateController::getTemplate("tableFile", [
-                "f" => $fileData,
-            ]);
+            $file["Aktionen"] = "<button type=\"button\" class=\"btn-danger btn-icon btn-sm\" data-binding=\"true\" data-fun=\"deleteOrderFile\" data-file-id=\"{$file['DateiId']}\" title=\"Datei löschen\" aria-label=\"Datei löschen\">" . Icon::getDefault("trash-2") . "</button>";
+            $file["Datei"] = FileController::renderTableCell($file["Datei"], $file["originalname"]);
             $file["Typ"] = FileStats::parseFileType($file["Typ"]);
+            $file["Uploaddatum"] = FileController::renderDateCell($file["Uploaddatum"]);
         }
 
         $header = [
@@ -651,7 +640,7 @@ class Auftrag implements NotifiableEntity
             ],
         ];
 
-        $options = [];
+        $options = FileController::tableOptions();
 
         return TableGenerator::create($files, $options, $header);
     }
@@ -670,49 +659,10 @@ class Auftrag implements NotifiableEntity
             JSONResponseHandler::throwError(404, "Datei ist diesem Auftrag nicht zugeordnet");
         }
 
-        self::deleteFileIfUnused($fileId);
+        FileController::deleteIfUnused($fileId);
 
         JSONResponseHandler::sendResponse([
             "files" => self::getFiles($orderId),
-        ]);
-    }
-
-    /**
-     * removes the physical file and its `dateien` row once no
-     * junction table (order/product/vehicle/line-item) references it anymore
-     */
-    private static function deleteFileIfUnused(int $fileId): void
-    {
-        $junctionTables = [
-            "dateien_auftraege" => "id_datei",
-            "dateien_produkte" => "id_datei",
-            "dateien_fahrzeuge" => "id_datei",
-            "dateien_posten" => "id_file",
-        ];
-
-        foreach ($junctionTables as $table => $column) {
-            $result = DBAccess::selectQuery("SELECT COUNT(*) AS count FROM $table WHERE $column = :fileId", [
-                "fileId" => $fileId,
-            ]);
-
-            if ((int) $result[0]["count"] > 0) {
-                return;
-            }
-        }
-
-        $file = DBAccess::selectQuery("SELECT dateiname FROM dateien WHERE id = :fileId", [
-            "fileId" => $fileId,
-        ]);
-
-        if (count($file) > 0) {
-            $filePath = FileController::getPath($file[0]["dateiname"]);
-            if ($filePath !== null) {
-                unlink($filePath);
-            }
-        }
-
-        DBAccess::deleteQuery("DELETE FROM dateien WHERE id = :fileId", [
-            "fileId" => $fileId,
         ]);
     }
 
@@ -987,6 +937,10 @@ class Auftrag implements NotifiableEntity
         }
 
         DBAccess::insertMultiple($query, $values);
+        /* wie beim Löschen: die neu gerenderte Dateiliste, damit die Seite sie ohne Neuladen zeigt */
+        $uploadHandler->sendResponse($files, [
+            "filesHtml" => self::getFiles($orderId),
+        ]);
     }
 
     public static function editDescription(): void
@@ -1038,25 +992,5 @@ class Auftrag implements NotifiableEntity
         ]);
 
         JSONResponseHandler::returnOK();
-    }
-
-    public function getNotificationContent(): string
-    {
-        return "";
-    }
-
-    public function getNotificationType(): int
-    {
-        return 0;
-    }
-
-    public function getNotificationLink(): string
-    {
-        return "";
-    }
-
-    public function getNotificationSpecificId(): int
-    {
-        return 0;
     }
 }

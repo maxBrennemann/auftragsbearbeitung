@@ -4,7 +4,9 @@ import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings"
 import { notification } from "js-classes/notifications";
 
+import { notifyFailure } from "../classes/feedback";
 import { createPopup } from "../classes/helpers";
+import { initImagePreviewListener } from "../classes/imagePreview";
 import { fetchAndRenderTable } from "../classes/table";
 import { tableConfig } from "../classes/tableconfig";
 import { initFileUploader } from "../classes/upload";
@@ -149,9 +151,12 @@ function updateProduct(type, content) {
     ajax.put(`/api/v1/product/${productData.productId}/type/${type}`, {
         content: content,
     }).then((response) => {
-        notification("", response.data.message);
-    }).catch((error) => {
-        notification("", "failure", JSON.stringify(error));
+        /* früher wurde response.data.message ("success") als Hinweis-Typ benutzt; bei Fehlern ist data null */
+        if (response.data?.message === "success") {
+            notification("", "success");
+        } else {
+            notifyFailure(response, "Die Änderung konnte nicht gespeichert werden.");
+        }
     });
 }
 
@@ -236,6 +241,26 @@ function sendAttributeTable() {
         notification("", response.data);
     }).catch((error) => {
         console.error(error);
+    });
+}
+
+fnNames.click_deleteProductFile = (e) => {
+    const fileId = e.currentTarget.dataset.fileId;
+
+    if (!confirm("Möchten Sie diese Datei wirklich löschen?")) {
+        return;
+    }
+
+    ajax.delete(`/api/v1/product/${productData.productId}/files/${fileId}`).then((r) => {
+        if (!r.success) {
+            notifyFailure(r, "Die Datei konnte nicht gelöscht werden.");
+            return;
+        }
+
+        /* js-classes bindet pro Element: die neu gezeichneten Löschen-Buttons brauchen eine neue Bindung */
+        document.getElementById("showFilePrev").innerHTML = r.data.files;
+        initImagePreviewListener();
+        addBindings(fnNames);
     });
 }
 

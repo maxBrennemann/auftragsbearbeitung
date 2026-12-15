@@ -87,6 +87,7 @@ class Color
         $colors = Color::get();
         $template = TemplateController::getTemplate("color", [
             "colors" => $colors,
+            "selectable" => true,
         ]);
 
         JSONResponseHandler::sendResponse([

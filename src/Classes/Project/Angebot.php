@@ -218,6 +218,7 @@ class Angebot
         }
 
         Posten::deleteOfferItems($offerId);
+        OfferGroup::deleteForOffer($offerId);
 
         $params = ["offerId" => $offerId];
         DBAccess::deleteQuery("DELETE FROM document_text WHERE document_type = 'offer' AND document_id = :offerId;", $params);
@@ -333,7 +334,11 @@ class Angebot
         ]);
     }
 
-    public static function attachToOrder(int $offerId, int $orderId): void
+    /**
+     * @param int $groupId gewählte Variante; 0 übernimmt nur die gemeinsamen Posten, wenn das Angebot
+     *   Varianten hat (ohne Varianten werden alle Posten übernommen)
+     */
+    public static function attachToOrder(int $offerId, int $orderId, int $groupId = 0): void
     {
         $data = DBAccess::selectQuery("SELECT `state`, offer_number FROM offer WHERE id = :offerId;", [
             "offerId" => $offerId,
@@ -348,20 +353,53 @@ class Angebot
             return;
         }
 
-        Posten::copyOfferItemsToOrder($offerId, $orderId);
+        $groups = OfferGroup::getForOffer($offerId);
+        $group = array_find($groups, fn($g) => $g["id"] === $groupId);
+        Posten::copyOfferItemsToOrder($offerId, $orderId, empty($groups) ? null : ($group["id"] ?? 0));
 
         $offerNumber = (int) $data[0]["offer_number"];
         if ($offerNumber == 0) {
             $offerNumber = OfferNumberTracker::completeOffer($offerId);
         }
 
-        DBAccess::updateQuery("UPDATE offer SET `state` = :state WHERE id = :offerId;", [
+        $variantInfo = $group !== null ? ", {$group["title"]}" : "";
+
+        DBAccess::updateQuery("UPDATE offer SET `state` = :state, order_id = :orderId, accepted_group_id = :groupId WHERE id = :offerId;", [
             "state" => OfferState::Accepted->value,
+            "orderId" => $orderId,
+            "groupId" => $group["id"] ?? null,
             "offerId" => $offerId,
         ]);
 
-        OrderHistory::add($offerId, $offerId, OrderHistory::TYPE_OFFER, OrderHistory::STATE_ACCEPTED, "Angebot angenommen, Auftrag #$orderId erstellt");
-        OrderHistory::add($orderId, $orderId, OrderHistory::TYPE_ORDER, OrderHistory::STATE_ADDED, "Aus Angebot #$offerId erstellt (Angebotsnr. $offerNumber)");
+        OrderHistory::add($offerId, $offerId, OrderHistory::TYPE_OFFER, OrderHistory::STATE_ACCEPTED, "Angebot angenommen$variantInfo, Auftrag #$orderId erstellt");
+        OrderHistory::add($orderId, $orderId, OrderHistory::TYPE_ORDER, OrderHistory::STATE_ADDED, "Aus Angebot #$offerId erstellt (Angebotsnr. $offerNumber$variantInfo)");
+    }
+
+    /**
+     * Das angenommene Angebot, aus dem ein Auftrag angelegt wurde.
+     *
+     * @return array{offerNumber: int, variant: string}|null
+     */
+    public static function getAcceptedForOrder(int $orderId): ?array
+    {
+        $data = DBAccess::selectQuery("SELECT o.offer_number, g.title
+            FROM offer o
+            LEFT JOIN offer_group g ON g.id = o.accepted_group_id
+            WHERE o.order_id = :orderId AND o.`state` = :state
+            ORDER BY o.id DESC
+            LIMIT 1", [
+            "orderId" => $orderId,
+            "state" => OfferState::Accepted->value,
+        ]);
+
+        if (empty($data)) {
+            return null;
+        }
+
+        return [
+            "offerNumber" => (int) $data[0]["offer_number"],
+            "variant" => (string) ($data[0]["title"] ?? ""),
+        ];
     }
 
     public static function getOfferTemplate(): void

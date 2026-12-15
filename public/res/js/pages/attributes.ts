@@ -5,6 +5,7 @@ import { addBindings } from "js-classes/bindings"
 import { notification } from "js-classes/notifications";
 
 import { DragSortManager } from "../classes/DragSortManager";
+import { notifyFailure } from "../classes/feedback";
 import { clearInputs } from "../global";
 
 let currentDraggedGroup = null;
@@ -52,7 +53,12 @@ fnNames.click_btnAddAttribute = () => {
     }).then(r => {
         notification("", "success");
 
-        const div = document.querySelector("singleAttribute");
+        const div = document.querySelector(".singleAttribute");
+        if (div == null) {
+            // erste Eigenschaft überhaupt: keine Vorlage zum Kopieren vorhanden
+            window.location.reload();
+            return;
+        }
         const divClone = div.cloneNode(true);
 
         const dataElements = divClone.querySelectorAll(`[data-id]`)
@@ -65,6 +71,13 @@ fnNames.click_btnAddAttribute = () => {
         dataElements[2].id = "attributeValues_" + r.data.id;
 
         dataElements[2].innerHTML = "";
+
+        // Kopie tatsächlich einfügen und in der Auswahl für neue Werte anbieten
+        div.parentElement.appendChild(divClone);
+        const option = document.createElement("option");
+        option.value = r.data.id;
+        option.textContent = name;
+        document.getElementById("selectAttribute")?.appendChild(option);
     }).catch((error) => {
         console.error(error);
     });
@@ -86,11 +99,13 @@ function initSortAttributeValues() {
             "onOrderChange": (positions, groupEl) => {
                 ajax.put(`/api/v1/attribute/${groupEl.dataset.id}/positions`, {
                     positions: JSON.stringify(positions),
-                }).then(() => {
-                    notification("", "success");
-                }).catch((error) => {
-                    notification("", "failure", JSON.stringify(error));
-                    console.error(error);
+                }).then((r) => {
+                    /* ajax wirft nicht: ohne Prüfung meldete auch ein Fehler „Gespeichert“ */
+                    if (r.success) {
+                        notification("", "success");
+                    } else {
+                        notifyFailure(r, "Die Reihenfolge konnte nicht gespeichert werden.");
+                    }
                 });
             }
         });
