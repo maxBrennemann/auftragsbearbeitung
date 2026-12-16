@@ -1,12 +1,28 @@
-//@ts-nocheck
-
 import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings"
 import { DeviceDetector } from "js-classes/deviceDetector";
 
 import { setCookie, getCookie } from "../global";
+import { FunctionMap } from "../types/types";
 
-const fnNames = {};
+interface LoginResponse {
+    status: string;
+    deviceKey: string;
+    loginKey: string;
+}
+
+const fnNames: FunctionMap = {};
+
+const input = (id: string) => document.getElementById(id) as HTMLInputElement;
+
+/* Gerätedaten, mit denen der Server das Gerät für den Auto-Login wiedererkennt */
+const deviceData = () => ({
+    "userAgent": window.navigator.userAgent,
+    "browser": DeviceDetector.getBrowser(),
+    "os": DeviceDetector.getOS(),
+    "isMobile": DeviceDetector.isMobile(),
+    "isTablet": DeviceDetector.isMobileTablet(),
+});
 
 const init = () => {
     addBindings(fnNames);
@@ -14,37 +30,30 @@ const init = () => {
     // Enter löst den Submit-Button aus (dessen Klick meldet an); das Formular selbst nicht absenden
     document.getElementById("loginForm")?.addEventListener("submit", e => e.preventDefault());
 
-    if (document.getElementById("isLoggedIn").value != "1") {
+    if (input("isLoggedIn").value != "1") {
         autoLogin();
     }
 }
 
 fnNames.click_login = () => {
-    if (document.getElementById("autologin").checked) {
+    if (input("autologin").checked) {
         setCookie("autologin", "on", 356);
     }
 
-    ajax.post(`/api/v1/auth/login`, {
-        "name": document.getElementById("name").value,
-        "password": document.getElementById("password").value,
-        "setAutoLogin": document.getElementById("autologin").checked,
+    ajax.post<LoginResponse>(`/api/v1/auth/login`, {
+        "name": input("name").value,
+        "password": input("password").value,
+        "setAutoLogin": input("autologin").checked,
         "deviceKey": getCookie("deviceKey"),
-        /* data for device detection */
-        "userAgent": window.navigator.userAgent,
-        "browser": DeviceDetector.getBrowser(),
-        "os": DeviceDetector.getOS(),
-        "isMobile": DeviceDetector.isMobile(),
-        "isTablet": DeviceDetector.isMobileTablet(),
+        ...deviceData(),
     }).then(r => {
         // bei Fehlern (z. B. 401) ist r.data leer, deshalb ?. statt direktem Zugriff
         if (r.data?.status == "success") {
-            const deviceKey = r.data.deviceKey;
-            const loginKey = r.data.loginKey;
-            setCookie("deviceKey", deviceKey, 356);
-            setCookie("loginKey", loginKey, 28);
+            setCookie("deviceKey", r.data.deviceKey, 356);
+            setCookie("loginKey", r.data.loginKey, 28);
             location.reload();
         } else {
-            document.getElementById("loginStatus").innerHTML = "Falscher Benutzername oder falsches Passwort.";
+            (document.getElementById("loginStatus") as HTMLElement).innerHTML = "Falscher Benutzername oder falsches Passwort.";
         }
     });
 }
@@ -56,34 +65,33 @@ const autoLogin = async () => {
         return;
     }
 
-    document.getElementById("autologin").checked = true;
+    const autologinCheckbox = input("autologin");
+    autologinCheckbox.checked = true;
 
-    const autoLoginData = await ajax.post(`/api/v1/auth/login/auto`, {
+    const autoLoginData = await ajax.post<LoginResponse>(`/api/v1/auth/login/auto`, {
         "loginKey": getCookie("loginKey"),
         "deviceKey": getCookie("deviceKey"),
-        "setAutoLogin": document.getElementById("autologin").checked,
-        /* data for device detection */
-        "userAgent": window.navigator.userAgent,
-        "browser": DeviceDetector.getBrowser(),
-        "os": DeviceDetector.getOS(),
-        "isMobile": DeviceDetector.isMobile(),
-        "isTablet": DeviceDetector.isMobileTablet(),
+        "setAutoLogin": autologinCheckbox.checked,
+        ...deviceData(),
     });
 
+    const statusText = document.getElementById("autologinStatus") as HTMLElement;
+    const spinner = document.getElementById("spinningStatus") as Element;
+
     if (autoLoginData.data?.status == "success") {
+        const loginKey = autoLoginData.data.loginKey;
         setTimeout(function () {
-            document.getElementById("autologinStatus").innerHTML = "Sie werden eingeloggt...";
-            document.getElementById("autologin").checked = true;
-            setCookie("loginKey", autoLoginData.data.loginKey, 28);
+            statusText.innerHTML = "Sie werden eingeloggt...";
+            autologinCheckbox.checked = true;
+            setCookie("loginKey", loginKey, 28);
             setCookie("autologin", "on", 356);
             location.reload();
         }, 1000);
     } else {
         console.log("auto login failed");
-        document.getElementById("spinningStatus").classList.add("hidden");
+        spinner.classList.add("hidden");
         setTimeout(function () {
-            document.getElementById("autologinStatus").innerHTML = "Bitte geben Sie Ihre Zugangsdaten ein.";
-            document.getElementById("spinningStatus").classList.add("hidden");
+            statusText.innerHTML = "Bitte geben Sie Ihre Zugangsdaten ein.";
         }, 1000);
     }
 }

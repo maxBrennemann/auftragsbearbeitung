@@ -1,4 +1,3 @@
-// @ts-ignore
 import { Colorpicker } from "colorpicker/colorpicker";
 import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings";
@@ -6,12 +5,18 @@ import { notification } from "js-classes/notifications";
 
 import { notifyFailure } from "../classes/feedback";
 import { closePopupFor, createPopup } from "../classes/helpers";
+import { FunctionMap } from "../types/types";
 
-var id: number;
-var cp: Colorpicker;
+/* Server rendert die Farbliste des Auftrags nach jeder Änderung neu */
+interface ColorsResponse {
+    colors: string;
+}
+
+let id: number;
+let cp: Colorpicker;
 let colorPopup: HTMLElement | null = null;
 const addToOrderColors: string[] = [];
-const fnNames: { [key: string]: (...args: any[]) => void } = {};
+const fnNames: FunctionMap = {};
 
 fnNames.click_addColor = () => {
     const template = document.getElementById("templateFarbe") as HTMLTemplateElement;
@@ -58,9 +63,9 @@ const renderOrderColors = (html: string): void => {
     addBindings(fnNames);
 }
 
-fnNames.click_removeColor = e => {
-    const colorId = e.currentTarget.dataset.colorId;
-    ajax.delete(`/api/v1/order/${id}/colors/${colorId}`).then((r: any) => {
+fnNames.click_removeColor = (e: Event) => {
+    const colorId = (e.currentTarget as HTMLElement).dataset.colorId;
+    ajax.delete<ColorsResponse>(`/api/v1/order/${id}/colors/${colorId}`).then(r => {
         if (!r.success) {
             notifyFailure(r, "Die Farbe konnte nicht entfernt werden.");
             return;
@@ -95,9 +100,9 @@ fnNames.click_toggleCS = async () => {
     div.appendChild(template.content.cloneNode(true));
     colorPopup = createPopup(div);
 
-    const existingColorsTemplate = await ajax.get(`/api/v1/template/colors/render`);
+    const existingColorsTemplate = await ajax.get<{ template: string }>(`/api/v1/template/colors/render`);
     const container = div.querySelector("[data-existing-colors]") as HTMLDivElement;
-    container.innerHTML = existingColorsTemplate.data.template;
+    container.innerHTML = existingColorsTemplate.data?.template ?? "";
 
     const sendColorsBtn = document.createElement("button");
     sendColorsBtn.className = "btn-primary";
@@ -129,9 +134,9 @@ function addSelectedColors() {
         return;
     }
 
-    ajax.post(`/api/v1/order/${id}/colors/multiple`, {
+    ajax.post<ColorsResponse>(`/api/v1/order/${id}/colors/multiple`, {
         "colors": JSON.stringify(addToOrderColors),
-    }).then((r: any) => {
+    }).then(r => {
         if (!r.success) {
             notifyFailure(r, "Die Farben konnten nicht übernommen werden.");
             return;
@@ -154,12 +159,12 @@ function sendColor() {
     }
 
     const data = elements.map(el => el.value.trim());
-    ajax.post(`/api/v1/order/${id}/colors/add`, {
+    ajax.post<ColorsResponse>(`/api/v1/order/${id}/colors/add`, {
         "colorName": data[0],
         "hexValue": data[3],
         "shortName": data[1],
         "producer": data[2],
-    }).then((r: any) => {
+    }).then(r => {
         if (!r.success) {
             notifyFailure(r, "Die Farbe konnte nicht angelegt werden.");
             return;
@@ -170,13 +175,13 @@ function sendColor() {
     });
 }
 
-function checkHexCode(e: any) {
-    const el = e.currentTarget;
+function checkHexCode(e: Event) {
+    const el = e.currentTarget as HTMLInputElement;
 
     if (isHexValid(el.value)) {
         el.classList.add("outline-green-500");
         el.classList.remove("outline-red-500");
-        return null;
+        return;
     }
 
     el.classList.remove("outline-green-500");

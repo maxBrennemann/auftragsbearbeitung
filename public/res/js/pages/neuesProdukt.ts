@@ -1,12 +1,13 @@
-//@ts-nocheck
-
 import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings"
 import { notification } from "js-classes/notifications";
 
 import { createPopup } from "../classes/helpers";
+import { FunctionMap } from "../types/types";
 
-const fnNames = {};
+const fnNames: FunctionMap = {};
+
+const inputValue = (id: string) => (document.getElementById(id) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
 
 const init = () => {
     addBindings(fnNames);
@@ -14,22 +15,21 @@ const init = () => {
 
 fnNames.click_cancel = () => {
     window.history.go(-1);
-    return false;
 }
 
 function sendSource() {
-    const name = document.getElementById("sourceName").value;
-    const desc = document.getElementById("sourceDescription").value;
+    const name = inputValue("sourceName");
+    const desc = inputValue("sourceDescription");
 
-    ajax.post("/api/v1/product/source", {
+    ajax.post<{ id: number }>("/api/v1/product/source", {
         name: name,
         desc: desc
     }).then(r => {
-        if (r.data.id) {
+        if (r.data?.id) {
             notification(`Quelle ${r.data.id} hinzugefügt`, "success");
-            const source = document.getElementById("source");
+            const source = document.getElementById("source") as HTMLSelectElement;
             const option = document.createElement("option");
-            option.value = r.data.id;
+            option.value = String(r.data.id);
             option.innerHTML = name;
             source.insertBefore(option, source.lastChild);
         } else {
@@ -38,12 +38,12 @@ function sendSource() {
     });
 }
 
-fnNames.write_addSource = e => {
-    if (e.target.value != "addNew") {
+fnNames.write_addSource = (e: Event) => {
+    if ((e.target as HTMLSelectElement).value != "addNew") {
         return;
     }
 
-    const template = document.getElementById("addSource");
+    const template = document.getElementById("addSource") as HTMLTemplateElement;
     const div = document.createElement("div");
     div.appendChild(template.content.cloneNode(true));
     const settingsContainer = createPopup(div);
@@ -57,18 +57,18 @@ fnNames.write_addSource = e => {
 
     settingsContainer.appendChild(btnSaveSource);
     settingsContainer.addEventListener("closePopup", () => {
-        document.getElementById("source").value = "-1";
+        (document.getElementById("source") as HTMLSelectElement).value = "-1";
     })
 }
 
 fnNames.click_save = () => {
-    const title = document.getElementById("productName").value;
-    const brand = document.getElementById("productBrand").value;
-    const category = document.getElementById("category").value;
-    const source = document.getElementById("source").value;
-    const price = document.getElementById("productPrice").value;
-    const purchasePrice = document.getElementById("purchasingPrice").value;
-    const description = document.getElementById("productDescription").value;
+    const title = inputValue("productName");
+    const brand = inputValue("productBrand");
+    const category = inputValue("category");
+    const source = inputValue("source");
+    const price = inputValue("productPrice");
+    const purchasePrice = inputValue("purchasingPrice");
+    const description = inputValue("productDescription");
 
     if (title == ""
         || brand == ""
@@ -80,7 +80,7 @@ fnNames.click_save = () => {
         return;
     }
 
-    ajax.post("/api/v1/product", {
+    ajax.post<{ id: number }>("/api/v1/product", {
         title: title,
         brand: brand,
         category: category,
@@ -88,9 +88,8 @@ fnNames.click_save = () => {
         price: price.replace(",", "."),
         purchasePrice: purchasePrice.replace(",", "."),
         description: description,
-    }).then(data => {
-        const id = data.data.id;
-        window.location.href = `produkt?id=${id}`;
+    }).then(r => {
+        window.location.href = `produkt?id=${r.data?.id}`;
     });
 }
 

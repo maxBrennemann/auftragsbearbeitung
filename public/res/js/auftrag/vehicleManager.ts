@@ -11,7 +11,7 @@ import { clearInputs } from "../global";
 interface VehicleData {
     customerId: number,
     orderId: number,
-    tableRef: HTMLElement | null,
+    tableRef: HTMLTableElement | null,
     options: any;
 }
 
@@ -52,6 +52,10 @@ fnNames.click_addNewVehicle = () => {
     }).then((r: any) => {
         (document.getElementById("addVehicle") as HTMLElement).classList.add("hidden");
 
+        if (vehicleData.tableRef === null) {
+            return;
+        }
+
         addRow({
             "Nummer": r.data.id,
             "Kundennummer": vehicleData.customerId,
@@ -73,6 +77,10 @@ fnNames.click_addExistingVehicle = () => {
 
     ajax.put(`/api/v1/order/${vehicleData.orderId}/vehicles/${vehicleId}`)
         .then((r: any) => {
+            if (vehicleData.tableRef === null) {
+                return;
+            }
+
             addRow({
                 "Nummer": vehicleId,
                 "Kundennummer": vehicleData.customerId,
@@ -101,7 +109,11 @@ const createVehicleTable = async () => {
     vehicleData.options.conditions.id_auftrag = vehicleData.orderId;
     vehicleData.options.joins.connected_vehicles = vehicleData.orderId;
 
-    const table = await fetchAndRenderTable("fahrzeugTable", "fahrzeuge", vehicleData.options) as HTMLElement;
+    const table = await fetchAndRenderTable("fahrzeugTable", "fahrzeuge", vehicleData.options);
+    if (table === undefined) {
+        return;
+    }
+
     table.addEventListener("rowUpload", (e: Event) => uploadVehicleFile(e as CustomEvent));
     table.addEventListener("rowDelete", (e: Event) => {
         const data = (e as CustomEvent).detail;

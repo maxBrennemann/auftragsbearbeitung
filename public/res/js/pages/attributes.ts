@@ -1,5 +1,3 @@
-//@ts-nocheck
-
 import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings"
 import { notification } from "js-classes/notifications";
@@ -7,12 +5,14 @@ import { notification } from "js-classes/notifications";
 import { DragSortManager } from "../classes/DragSortManager";
 import { notifyFailure } from "../classes/feedback";
 import { clearInputs } from "../global";
+import { FunctionMap } from "../types/types";
 
-let currentDraggedGroup = null;
-let currentDraggedElement = null;
-let currentIndex = null;
+const fnNames: FunctionMap = {};
 
-const fnNames = {};
+/* Sortierer je Werteliste, damit neu angelegte Werte nachträglich ziehbar gemacht werden können */
+const sorters = new WeakMap<Element, DragSortManager>();
+
+const inputValue = (id: string) => (document.getElementById(id) as HTMLInputElement | HTMLSelectElement).value;
 
 function init() {
     addBindings(fnNames);
@@ -20,23 +20,23 @@ function init() {
 }
 
 fnNames.click_btnAddValue = () => {
-    const value = document.getElementById("newVal").value;
-    const attribute = document.getElementById("selectAttribute").value;
+    const value = inputValue("newVal");
+    const attribute = inputValue("selectAttribute");
 
-    ajax.post(`/api/v1/attribute/${attribute}/value`, {
+    ajax.post<{ id: number }>(`/api/v1/attribute/${attribute}/value`, {
         "value": value,
     }).then(r => {
-        const li = document.querySelector(".attributeValueGroups li");
-        const liClone = li.cloneNode(true);
-        liClone.querySelector("span").innerText = value;
-        liClone.dataset.id = r.data.id;
+        const li = document.querySelector(".attributeValueGroups li") as HTMLLIElement;
+        const liClone = li.cloneNode(true) as HTMLLIElement;
+        (liClone.querySelector("span") as HTMLSpanElement).innerText = value;
+        liClone.dataset.id = String(r.data?.id);
 
-        const ul = document.getElementById("attributeValues_" + attribute);
+        const ul = document.getElementById("attributeValues_" + attribute) as HTMLUListElement;
         ul.appendChild(liClone);
 
         const group = ul.closest(".attributeValueGroups");
-        if (group && group._dragSortInstance) {
-            group._dragSortInstance.bindNewItem(liClone);
+        if (group) {
+            sorters.get(group)?.bindNewItem(liClone);
         }
     }).catch((error) => {
         console.error(error);
@@ -44,10 +44,10 @@ fnNames.click_btnAddValue = () => {
 }
 
 fnNames.click_btnAddAttribute = () => {
-    const name = document.getElementById("newName").value;
-    const descr = document.getElementById("descr").value;
+    const name = inputValue("newName");
+    const descr = inputValue("descr");
 
-    ajax.post(`/api/v1/attribute`, {
+    ajax.post<{ id: number }>(`/api/v1/attribute`, {
         "name": name,
         "descr": descr,
     }).then(r => {
@@ -59,23 +59,25 @@ fnNames.click_btnAddAttribute = () => {
             window.location.reload();
             return;
         }
-        const divClone = div.cloneNode(true);
+        const divClone = div.cloneNode(true) as HTMLElement;
+        const id = String(r.data?.id);
 
-        const dataElements = divClone.querySelectorAll(`[data-id]`)
-        dataElements[0].dataset.id = r.data.id;
-        dataElements[1].dataset.id = r.data.id;
-        dataElements[2].dataset.id = r.data.id;
+        // Reihenfolge laut attributes.php: Name, Beschreibung, Werteliste
+        const [nameInput, descrInput, valueList] = divClone.querySelectorAll<HTMLElement>(`[data-id]`) as unknown as [HTMLInputElement, HTMLInputElement, HTMLUListElement];
+        nameInput.dataset.id = id;
+        descrInput.dataset.id = id;
+        valueList.dataset.id = id;
 
-        dataElements[0].value = name;
-        dataElements[1].value = descr;
-        dataElements[2].id = "attributeValues_" + r.data.id;
+        nameInput.value = name;
+        descrInput.value = descr;
+        valueList.id = "attributeValues_" + id;
 
-        dataElements[2].innerHTML = "";
+        valueList.innerHTML = "";
 
         // Kopie tatsächlich einfügen und in der Auswahl für neue Werte anbieten
-        div.parentElement.appendChild(divClone);
+        div.parentElement?.appendChild(divClone);
         const option = document.createElement("option");
-        option.value = r.data.id;
+        option.value = id;
         option.textContent = name;
         document.getElementById("selectAttribute")?.appendChild(option);
     }).catch((error) => {
@@ -93,7 +95,7 @@ fnNames.click_btnAbortAttribute = () => {
 }
 
 function initSortAttributeValues() {
-    document.querySelectorAll(".attributeValueGroups").forEach(group => {
+    document.querySelectorAll<HTMLElement>(".attributeValueGroups").forEach(group => {
         const sorter = new DragSortManager(group, {
             "itemSelector": "li",
             "onOrderChange": (positions, groupEl) => {
@@ -110,8 +112,7 @@ function initSortAttributeValues() {
             }
         });
 
-        /* quickfix -> rather store it globally or add it to typescript HTMLElement here */
-        group._dragSortInstance = sorter;
+        sorters.set(group, sorter);
     });
 }
 
