@@ -16,6 +16,9 @@ export interface TableOptions {
         table?: {
             className: string[];
         };
+        thead?: {
+            className: string[];
+        };
         key?: {
             [key: string]: string[];
         };
@@ -26,5 +29,11 @@ export interface TableOptions {
     conditions?: Record<string, string | number>;
     joins?: Record<string, string | number>;
     autoSort: boolean;
-    sum?: { key: string; format: string }[];
+    /** Zellen werden zu Links: href = link + Wert des Primärschlüssels */
+    link?: string;
+    /** Summenzeile; format "EUR" formatiert als Währung, ohne format wird die Zahl roh ausgegeben */
+    sum?: { key: string; format?: string }[];
 }
+
+/** Eine Tabellenzeile: Spaltenschlüssel → Zellinhalt (wird als HTML eingesetzt) */
+export type TableRow = Record<string, unknown>;

@@ -1,15 +1,38 @@
-//@ts-nocheck
-
 import { ajax } from "js-classes/ajax";
 import { ArrowDownWideNarrow, ArrowUpDown, ArrowUpNarrowWide, Check, GripVertical, Pencil, Plus, Save, Trash2 } from "lucide";
 
 import { loadFromLocalStorage, saveToLocalStorage } from "../global";
+import type { TableHeader, TableOptions, TableRow } from "../types/types";
 
 import { iconHtml } from "./icon";
 import { tableConfig } from "./tableconfig";
 
-export const renderTable = (containerId, header, data, options = {}) => {
+/* Aufrufer setzen meist nur einen Teil der Optionen */
+type Options = Partial<TableOptions>;
+
+export type TableName = keyof typeof tableConfig;
+
+type RowAction = "rowAdd" | "rowUpdate" | "rowEdit" | "rowDelete" | "rowCheck" | "rowMove" | "rowUpload" | "rowInsert";
+
+interface TableOrder {
+    orderBy: string | undefined;
+    order: string | undefined;
+}
+
+const hidesOption = (options: Options, option: string): boolean =>
+    options.hideOptions?.includes(option) === true || options.hideOptions?.includes("all") === true;
+
+/* wie die innerHTML-Zuweisung zuvor: null wird leer, alles andere als Text */
+const cellHtml = (value: unknown): string => value === null ? "" : String(value);
+
+const tbodyOf = (table: HTMLTableElement) => table.querySelector("tbody") as HTMLTableSectionElement;
+
+export const renderTable = (containerId: string, header: TableHeader[], data: TableRow[], options: Options = {}) => {
     const table = createTable(containerId, options);
+    if (table === undefined) {
+        return;
+    }
+
     createHeader(header, table, options);
     data.forEach(row => {
         addRow(row, table, options, header);
@@ -23,47 +46,50 @@ export const renderTable = (containerId, header, data, options = {}) => {
     return table;
 }
 
-const autoSortTable = (table, options) => {
-    if (!options?.autoSort) {
+const autoSortTable = (table: HTMLTableElement, options: Options) => {
+    if (!options.autoSort) {
         return;
     }
 
-    const sort = loadFromLocalStorage(table.parentNode.id);
-    const th = table.querySelector(`th[data-key="${sort?.orderBy}"]`);
+    const sort: TableOrder | null = loadFromLocalStorage((table.parentElement as HTMLElement).id);
+    const th = table.querySelector<HTMLTableCellElement>(`th[data-key="${sort?.orderBy}"]`);
     if (th == null) {
         return;
     }
 
-    const sorter = th.querySelector(".sorter");
+    const sorter = th.querySelector(".sorter") as HTMLElement;
     if (sort?.orderBy === th.dataset.key) {
-        th.dataset.direction = sort.order == "asc" ? "desc" : "asc";
+        th.dataset.direction = sort?.order == "asc" ? "desc" : "asc";
     }
 
     sortTable(table, th, sorter, options);
 }
 
-export const fetchAndRenderTable = async (containerId, tableName, options = {}) => {
+export const fetchAndRenderTable = async (containerId: string, tableName: TableName, options: Options = {}) => {
     const config = tableConfig[tableName];
     if (config == null) {
         console.warn(`No table config found for ${tableName}`);
         return;
     }
 
-    const conditions = options?.conditions ?? {}
-    const response = await ajax.get(`/api/v1/tables/${tableName}`, {
+    const conditions = options.conditions ?? {}
+    const response = await ajax.get<TableRow[]>(`/api/v1/tables/${tableName}`, {
         "conditions": JSON.stringify(conditions),
         ...options.joins
     });
-    const data = response.data;
+    if (!response.success) {
+        console.warn(`Could not load table ${tableName}: ${response.error}`);
+        return;
+    }
 
-    if (!options?.primaryKey) {
+    if (!options.primaryKey) {
         options.primaryKey = config.primaryKey;
     }
 
-    return renderTable(containerId, config.columns, data, options);
+    return renderTable(containerId, config.columns, response.data, options);
 }
 
-export const createTable = (containerId, options = {}) => {
+export const createTable = (containerId: string, options: Options = {}) => {
     const container = document.getElementById(containerId);
     if (container == null) {
         return;
@@ -77,28 +103,27 @@ export const createTable = (containerId, options = {}) => {
     table.appendChild(tbody);
     container.appendChild(table);
 
-    if (options?.styles?.table?.className) {
-        const cssClasses = options.styles.table.className;
-        cssClasses.push("shadow-sm");
-        const className = cssClasses.join(" ");
-        table.className = className;
+    const cssClasses = options.styles?.table?.className;
+    if (cssClasses) {
+        /* Kopie statt push, sonst wächst das Klassen-Array des Aufrufers bei jedem Rendern */
+        table.className = [...cssClasses, "shadow-sm"].join(" ");
     }
 
     return table;
 }
 
-export const createHeader = (header, table, options = {}) => {
-    const thead = table.querySelector("thead");
+export const createHeader = (header: TableHeader[], table: HTMLTableElement, options: Options = {}) => {
+    const thead = table.querySelector("thead") as HTMLTableSectionElement;
     const row = document.createElement("tr");
 
     let className = "cursor-pointer";
-    if (options?.styles?.thead?.className) {
+    if (options.styles?.thead?.className) {
         className += " " + options.styles.thead.className.join(" ");
     }
 
     let count = 0;
     header.forEach(header => {
-        if (options?.hide?.includes(header.key)) {
+        if (options.hide?.includes(header.key)) {
             return;
         }
         count++;
@@ -129,7 +154,7 @@ export const createHeader = (header, table, options = {}) => {
         row.appendChild(th);
     });
 
-    if (!options?.hideOptions?.includes("all")) {
+    if (!options.hideOptions?.includes("all")) {
         const actionsTh = document.createElement("th");
         actionsTh.className = className;
         actionsTh.textContent = "Aktionen";
@@ -141,28 +166,27 @@ export const createHeader = (header, table, options = {}) => {
 
     createPlaceholderRow(count, table);
 
-    if (!options?.hideOptions?.includes("addRow")
-        && !options?.hideOptions?.includes("all")) {
+    if (!hidesOption(options, "addRow")) {
         createAddRow(count, header, table, options);
     }
 }
 
-const createPlaceholderRow = (count, table) => {
+const createPlaceholderRow = (count: number, table: HTMLTableElement) => {
     const row = document.createElement("tr");
     row.className = "empty-placeholder";
     const cell = document.createElement("td");
-    cell.setAttribute("colspan", count);
+    cell.colSpan = count;
     cell.style.textAlign = "center";
     cell.textContent = "Keine Daten verfügbar.";
     row.appendChild(cell);
-    table.querySelector("tbody").appendChild(row);
+    tbodyOf(table).appendChild(row);
 }
 
-const createAddRow = (count, header, table, options = {}) => {
+const createAddRow = (count: number, header: TableHeader[], table: HTMLTableElement, options: Options = {}) => {
     const row = document.createElement("tr");
     row.className = "add-row";
     const cell = document.createElement("td");
-    cell.setAttribute("colspan", count);
+    cell.colSpan = count;
     cell.style.textAlign = "center";
 
     const container = document.createElement("div");
@@ -192,7 +216,7 @@ const createAddRow = (count, header, table, options = {}) => {
             case "save":
                 btnSpan.innerHTML = getAddBtn();
                 text.textContent = "Neuer Eintrag";
-                dispatchActionEvent("rowInsert", [], table);
+                dispatchActionEvent("rowInsert", {}, table);
                 btn.dataset.status = "add";
                 break;
         }
@@ -201,30 +225,32 @@ const createAddRow = (count, header, table, options = {}) => {
     container.appendChild(btn);
     cell.appendChild(container);
     row.appendChild(cell);
-    table.querySelector("tbody").appendChild(row);
+    tbodyOf(table).appendChild(row);
 }
 
-export const createSumRow = (data, table, options = {}, header = {}) => {
+/* "1.234,56 €" → 1234.56; Zahlen bleiben unverändert */
+const parseAmount = (value: unknown): number => {
+    if (typeof value !== "string") {
+        return parseFloat(String(value));
+    }
+
+    const cleaned = value.replace(/[^\d,.-]/g, "").trim();
+    return parseFloat(cleaned.includes(",")
+        ? cleaned.replace(/\./g, "").replace(",", ".")
+        : cleaned);
+}
+
+export const createSumRow = (data: TableRow[], table: HTMLTableElement, options: Options = {}, header: TableHeader[] = []) => {
     const tfoot = document.createElement("tfoot");
     const tr = document.createElement("tr");
     const sumUp = options.sum ?? [];
-    const results = {};
+    const results: Record<string, number> = {};
 
     data.forEach(row => {
         sumUp.forEach(el => {
-            let value = row[el.key];
-            if (typeof value === "string") {
-                value = value.replace(/[^\d,.-]/g, "").trim();
-                value = value.includes(",")
-                    ? value.replace(/\./g, "").replace(",", ".")
-                    : value;
-            }
+            results[el.key] ??= 0;
 
-            if (results[el.key] == undefined) {
-                results[el.key] = 0;
-            }
-
-            const result = parseFloat(value);
+            const result = parseAmount(row[el.key]);
             if (!isNaN(result)) {
                 results[el.key] += result;
             }
@@ -232,30 +258,27 @@ export const createSumRow = (data, table, options = {}, header = {}) => {
     });
 
     header.forEach(el => {
-        if (options?.hide?.includes(el.key)) {
+        if (options.hide?.includes(el.key)) {
             return;
         }
         const td = document.createElement("td");
 
-        let className = "";
-        if (options?.styles?.sum?.[el.key]) {
-            className += " " + options.styles.sum[el.key].join(" ");
-        }
-        td.className = className.trim();
+        const sumClasses = options.styles?.sum?.[el.key];
+        td.className = sumClasses ? sumClasses.join(" ").trim() : "";
 
-        let sumBy = sumUp.find(val => val.key === el.key);
+        const sumBy = sumUp.find(val => val.key === el.key);
         if (sumBy) {
             if (sumBy.format) {
-                td.innerHTML = format(results[el.key] ?? 0, sumBy.format);
+                td.innerHTML = String(format(results[el.key] ?? 0, sumBy.format));
             } else {
-                td.innerHTML = results[el.key] ?? "";
+                td.innerHTML = String(results[el.key] ?? "");
             }
         }
 
         tr.appendChild(td);
     });
 
-    if (!options?.hideOptions?.includes("all")) {
+    if (!options.hideOptions?.includes("all")) {
         const td = document.createElement("td");
         tr.appendChild(td);
     }
@@ -264,127 +287,96 @@ export const createSumRow = (data, table, options = {}, header = {}) => {
     table.appendChild(tfoot);
 }
 
-export const addRow = (data, table, options = {}, header = {}) => {
-    const tbody = table.querySelector("tbody");
+/* Zellen und Aktionsbuttons einer Zeile aufbauen (für neue und aktualisierte Zeilen) */
+const fillRow = (data: TableRow, table: HTMLTableElement, row: HTMLTableRowElement, options: Options, header: TableHeader[]) => {
+    const primaryKey = options.primaryKey;
+    if (primaryKey !== undefined && Object.keys(data).includes(primaryKey)) {
+        row.dataset.id = String(data[primaryKey]);
+    }
+
+    const orderedKeys = header.length > 0 ? header.map(h => h.key) : Object.keys(data);
+    orderedKeys.forEach(key => {
+        if (options.hide?.includes(key)) {
+            return;
+        }
+
+        const cssClasses = options.styles?.key?.[key] ?? [];
+        const cell = document.createElement("td");
+        if (options.link) {
+            const id = primaryKey === undefined ? undefined : data[primaryKey];
+            cell.innerHTML = `<a href="${options.link}${id}">${data[key]}</a>`;
+            const a = cell.querySelector("a") as HTMLAnchorElement;
+            a.className = cssClasses.join(" ") + " cursor-pointer";
+            row.appendChild(cell);
+            return;
+        }
+
+        cell.className = cssClasses.join(" ");
+        cell.innerHTML = cellHtml(data[key]);
+        row.appendChild(cell);
+    });
+
+    const actionsCell = document.createElement("td");
+
+    addEditBtn(data, table, row, actionsCell, options);
+    addActionBtn("delete", "rowDelete", getDeleteBtn(), "Löschen", "ml-1 text-danger", data, table, row, actionsCell, options);
+    addActionBtn("check", "rowCheck", getCheckBtn(), "Erledigt", "ml-1 text-ok", data, table, row, actionsCell, options);
+    addActionBtn("move", "rowMove", getMoveBtn(), "Bewegen", "ml-1 drag-handle cursor-grab", data, table, row, actionsCell, options);
+    addActionBtn("add", "rowUpload", getAddBtn(), "Hinzufügen", "ml-1", data, table, row, actionsCell, options);
+
+    if (!options.hideOptions?.includes("all")) {
+        row.appendChild(actionsCell);
+    }
+}
+
+export const addRow = (data: TableRow, table: HTMLTableElement, options: Options = {}, header: TableHeader[] = []) => {
     const row = document.createElement("tr");
 
     if (Object.keys(data).length !== 0) {
         clearTable(table);
     }
 
-    if (Object.keys(data).includes(options?.primaryKey)) {
-        row.dataset.id = data[options?.primaryKey];
-    }
-
-    const orderedKeys = header.length > 0 ? header.map(h => h.key) : Object.keys(data);
-    orderedKeys.forEach(key => {
-        if (options?.hide?.includes(key)) {
-            return;
-        }
-
-        const cssClasses = options?.styles?.key?.[key] ?? [];
-        const cell = document.createElement("td");
-        if (options?.link) {
-            cell.innerHTML = `<a href="${options.link}${data[options.primaryKey]}">${data[key]}</a>`;
-            const a = cell.querySelector("a");
-            a.className = cssClasses.join(" ") + " cursor-pointer";
-            row.appendChild(cell);
-            return;
-        }
-
-        cell.className = cssClasses.join(" ");
-        cell.innerHTML = data[key];
-        row.appendChild(cell);
-    });
-
-    const actionsCell = document.createElement("td");
-
-    addEditBtn(data, table, row, actionsCell, options);
-    addDeleteBtn(data, table, row, actionsCell, options);
-    addCheckBtn(data, table, row, actionsCell, options);
-    addMoveBtn(data, table, row, actionsCell, options);
-    addUploadBtn(data, table, row, actionsCell, options);
-
-    if (!options?.hideOptions?.includes("all")) {
-        row.appendChild(actionsCell);
-    }
+    fillRow(data, table, row, options, header);
 
     dispatchActionEvent("rowAdd", data, table, { row });
-    tbody.appendChild(row);
+    tbodyOf(table).appendChild(row);
 }
 
-export const updateRow = (data, table, row, options = {}, header = {}) => {
+export const updateRow = (data: TableRow, table: HTMLTableElement, row: HTMLTableRowElement | null, options: Options = {}, header: TableHeader[] = []) => {
     if (!row) return console.warn("updateRow: row not found");
 
-    while (row.firstChild) {
-        row.removeChild(row.firstChild);
-    }
-
-    if (Object.keys(data).includes(options?.primaryKey)) {
-        row.dataset.id = data[options?.primaryKey];
-    }
-
-    const orderedKeys = header.length > 0 ? header.map(h => h.key) : Object.keys(data);
-    orderedKeys.forEach(key => {
-        if (options?.hide?.includes(key)) {
-            return;
-        }
-
-        const cssClasses = options?.styles?.key?.[key] ?? [];
-        const cell = document.createElement("td");
-        if (options?.link) {
-            cell.innerHTML = `<a href="${options.link}${data[options.primaryKey]}">${data[key]}</a>`;
-            const a = cell.querySelector("a");
-            a.className = cssClasses.join(" ") + " cursor-pointer";
-            row.appendChild(cell);
-            return;
-        }
-
-        cell.className = cssClasses.join(" ");
-        cell.innerHTML = data[key];
-        row.appendChild(cell);
-    });
-
-    const actionsCell = document.createElement("td");
-
-    addEditBtn(data, table, row, actionsCell, options);
-    addDeleteBtn(data, table, row, actionsCell, options);
-    addCheckBtn(data, table, row, actionsCell, options);
-    addMoveBtn(data, table, row, actionsCell, options);
-    addUploadBtn(data, table, row, actionsCell, options);
-
-    if (!options?.hideOptions?.includes("all")) {
-        row.appendChild(actionsCell);
-    }
+    row.replaceChildren();
+    fillRow(data, table, row, options, header);
 
     dispatchActionEvent("rowUpdate", data, table, { row });
 }
 
-const addEditBtn = (data, table, row, actionsCell, options) => {
-    if (!options?.hideOptions?.includes("edit")
-        && !options?.hideOptions?.includes("all")) {
-        const editBtn = document.createElement("button");
-        editBtn.innerHTML = getEditBtn();
-        editBtn.title = "Bearbeiten";
-        editBtn.className = "btn-ghost btn-icon btn-sm";
-        editBtn.dataset.status = "edit";
-        editBtn.addEventListener("click", () => {
-            dispatchActionEvent("rowEdit", data, table, { row });
-
-            switch (editBtn.dataset.status) {
-                case "edit":
-                    editBtn.innerHTML = getSaveBtn();
-                    editBtn.dataset.status = "save";
-                    break;
-                case "save":
-                    editBtn.innerHTML = getEditBtn();
-                    editBtn.dataset.status = "edit";
-                    break;
-            }
-        });
-
-        actionsCell.appendChild(editBtn);
+const addEditBtn = (data: TableRow, table: HTMLTableElement, row: HTMLTableRowElement, actionsCell: HTMLTableCellElement, options: Options) => {
+    if (hidesOption(options, "edit")) {
+        return;
     }
+
+    const editBtn = document.createElement("button");
+    editBtn.innerHTML = getEditBtn();
+    editBtn.title = "Bearbeiten";
+    editBtn.className = "btn-ghost btn-icon btn-sm";
+    editBtn.dataset.status = "edit";
+    editBtn.addEventListener("click", () => {
+        dispatchActionEvent("rowEdit", data, table, { row });
+
+        switch (editBtn.dataset.status) {
+            case "edit":
+                editBtn.innerHTML = getSaveBtn();
+                editBtn.dataset.status = "save";
+                break;
+            case "save":
+                editBtn.innerHTML = getEditBtn();
+                editBtn.dataset.status = "edit";
+                break;
+        }
+    });
+
+    actionsCell.appendChild(editBtn);
 }
 
 /* zeigt am Bearbeiten-Button einer Zeile, ob sie gerade bearbeitet wird (Speichern) oder nicht (Bearbeiten) */
@@ -398,82 +390,46 @@ export const setRowEditState = (row: HTMLTableRowElement, editing: boolean): voi
     editBtn.dataset.status = editing ? "save" : "edit";
 }
 
-const addDeleteBtn = (data, table, row, actionsCell, options) => {
-    if (!options?.hideOptions?.includes("delete")
-        && !options?.hideOptions?.includes("all")) {
-        const deleteBtn = document.createElement("button");
-        deleteBtn.innerHTML = getDeleteBtn();
-        deleteBtn.title = "Löschen";
-        deleteBtn.className = "btn-ghost btn-icon btn-sm ml-1 text-danger";
-        deleteBtn.addEventListener("click", () => {
-            dispatchActionEvent("rowDelete", data, table, { row });
-        });
-
-        actionsCell.appendChild(deleteBtn);
+/* Button, der beim Klick nur ein Event an der Tabelle auslöst (Löschen, Erledigt, Bewegen, Hinzufügen) */
+const addActionBtn = (
+    option: string,
+    action: RowAction,
+    icon: string,
+    title: string,
+    extraClasses: string,
+    data: TableRow,
+    table: HTMLTableElement,
+    row: HTMLTableRowElement,
+    actionsCell: HTMLTableCellElement,
+    options: Options,
+) => {
+    if (hidesOption(options, option)) {
+        return;
     }
+
+    const btn = document.createElement("button");
+    btn.innerHTML = icon;
+    btn.title = title;
+    btn.className = `btn-ghost btn-icon btn-sm ${extraClasses}`;
+    btn.addEventListener("click", () => {
+        dispatchActionEvent(action, data, table, { row });
+    });
+
+    actionsCell.appendChild(btn);
 }
 
-const addCheckBtn = (data, table, row, actionsCell, options) => {
-    if (!options?.hideOptions?.includes("check")
-        && !options?.hideOptions?.includes("all")) {
-        const checkBtn = document.createElement("button");
-        checkBtn.innerHTML = getCheckBtn();
-        checkBtn.title = "Erledigt";
-        checkBtn.className = "btn-ghost btn-icon btn-sm ml-1 text-ok";
-        checkBtn.addEventListener("click", () => {
-            dispatchActionEvent("rowCheck", data, table, { row });
-        });
-
-        actionsCell.appendChild(checkBtn);
-    }
-}
-
-const addMoveBtn = (data, table, row, actionsCell, options) => {
-    if (!options?.hideOptions?.includes("move")
-        && !options?.hideOptions?.includes("all")) {
-        const checkBtn = document.createElement("button");
-        checkBtn.innerHTML = getMoveBtn();
-        checkBtn.title = "Bewegen";
-        checkBtn.className = "btn-ghost btn-icon btn-sm ml-1 drag-handle cursor-grab";
-        //checkBtn.draggable = false;
-        checkBtn.addEventListener("click", () => {
-            dispatchActionEvent("rowMove", data, table, { row });
-        });
-
-        actionsCell.appendChild(checkBtn);
-    }
-}
-
-const addUploadBtn = (data, table, row, actionsCell, options) => {
-    if (!options?.hideOptions?.includes("add")
-        && !options?.hideOptions?.includes("all")) {
-        const checkBtn = document.createElement("button");
-        checkBtn.innerHTML = getAddBtn();
-        checkBtn.title = "Hinzufügen";
-        checkBtn.className = "btn-ghost btn-icon btn-sm ml-1";
-        checkBtn.addEventListener("click", () => {
-            dispatchActionEvent("rowUpload", data, table, { row });
-        });
-
-        actionsCell.appendChild(checkBtn);
-    }
-}
-
-export const clearRows = (table) => {
-    const tbody = table.querySelector("tbody");
-    const rows = tbody.querySelectorAll("tr");
-    Array.from(rows).forEach(row => {
+export const clearRows = (table: HTMLTableElement) => {
+    tbodyOf(table).querySelectorAll("tr").forEach(row => {
         row.remove();
     });
 
-    createPlaceholderRow(Object.keys(table.querySelector("thead tr").children).length, table);
+    const headerRow = table.querySelector("thead tr");
+    createPlaceholderRow(headerRow?.children.length ?? 0, table);
 }
 
-const addEditableRow = (headers, table, options = {}) => {
-    const tbody = table.querySelector("tbody");
-    const lastRowAnchor = tbody.lastChild;
-
-    if (lastRowAnchor == null) {
+const addEditableRow = (headers: TableHeader[], table: HTMLTableElement, options: Options = {}) => {
+    const tbody = tbodyOf(table);
+    if (tbody.lastChild == null) {
         return;
     }
 
@@ -482,21 +438,21 @@ const addEditableRow = (headers, table, options = {}) => {
     headers.forEach(header => {
         const key = header.key;
 
-        if (options?.hide?.includes(key)) {
+        if (options.hide?.includes(key)) {
             return;
         }
 
         const td = document.createElement("td");
 
-        if (key !== options?.primaryKey) {
-            td.contentEditable = true;
+        if (key !== options.primaryKey) {
+            td.contentEditable = "true";
         }
 
         td.dataset.key = key;
         tr.appendChild(td);
     });
 
-    if (!options?.hideOptions?.includes("all")) {
+    if (!options.hideOptions?.includes("all")) {
         const td = document.createElement("td");
         tr.appendChild(td);
     }
@@ -504,69 +460,59 @@ const addEditableRow = (headers, table, options = {}) => {
     tbody.appendChild(tr);
 }
 
-const dispatchActionEvent = (actionType, rowData, table, options = {}) => {
+const dispatchActionEvent = (actionType: RowAction, rowData: TableRow, table: HTMLTableElement, extra: { row?: HTMLTableRowElement } = {}) => {
     const event = new CustomEvent(actionType, {
-        detail: { ...rowData, ...options },
+        detail: { ...rowData, ...extra },
         bubbles: true,
     });
 
     table.dispatchEvent(event);
 }
 
-const sortTable = (table, th, sorter, options) => {
-    const skipFirstRow = !options?.hideOptions?.includes("addRow")
-        && !options?.hideOptions?.includes("all");
+const sortTable = (table: HTMLTableElement, th: HTMLTableCellElement, sorter: HTMLElement, options: Options) => {
+    const skipFirstRow = !hidesOption(options, "addRow");
 
-    const index = Array.from(th.parentNode.children).indexOf(th);
-    const rows = table.querySelectorAll(skipFirstRow ? "tbody tr:nth-child(n+2)" : "tbody tr");
-    const tbody = table.querySelector("tbody");
+    const index = Array.from((th.parentElement as HTMLElement).children).indexOf(th);
+    const rows = table.querySelectorAll<HTMLTableRowElement>(skipFirstRow ? "tbody tr:nth-child(n+2)" : "tbody tr");
+    const tbody = tbodyOf(table);
 
-    const sort = getSortDirection(th, sorter);
+    const ascending = toggleSortDirection(th, sorter);
 
     Array.from(rows)
-        .sort(comparer(index, sort, options?.link ? false : true))
+        .sort(comparer(index, ascending, !options.link))
         .forEach(tr => {
             tbody.appendChild(tr);
         });
 
     resetTableHeaders(table, th);
-    const containerId = table.parentNode.id;
-    const tableOrder = {
+    const tableOrder: TableOrder = {
         orderBy: th.dataset.key,
         order: th.dataset.direction,
     };
 
     return {
-        "containerId": containerId,
+        "containerId": (table.parentElement as HTMLElement).id,
         "tableOrder": tableOrder,
     };
 }
 
-const getSortDirection = (th, sorter) => {
-    let sort = th.dataset.direction;
-    if (sort == "asc") {
-        th.dataset.direction = "desc";
-        sorter.innerHTML = getSortAsc();
-        sort = false;
-    } else {
-        th.dataset.direction = "asc";
-        sorter.innerHTML = getSortDesc();
-        sort = true;
-    }
+/** schaltet die Sortierrichtung der Spalte um; true = aufsteigend */
+const toggleSortDirection = (th: HTMLTableCellElement, sorter: HTMLElement): boolean => {
+    const ascending = th.dataset.direction != "asc";
+    th.dataset.direction = ascending ? "asc" : "desc";
+    sorter.innerHTML = ascending ? getSortDesc() : getSortAsc();
 
     th.classList.add("is-sorted");
-    return sort;
+    return ascending;
 }
 
-const resetTableHeaders = (table, th) => {
-    const thead = table.querySelector("thead");
-    const ths = thead.querySelectorAll("th");
-    ths.forEach(currentTh => {
+const resetTableHeaders = (table: HTMLTableElement, th: HTMLTableCellElement) => {
+    table.querySelectorAll<HTMLTableCellElement>("thead th").forEach(currentTh => {
         if (currentTh === th) {
             return;
         }
         currentTh.dataset.direction = "";
-        const sorter = currentTh.querySelector(".sorter") ?? null;
+        const sorter = currentTh.querySelector(".sorter");
         if (sorter == null) {
             return;
         }
@@ -575,14 +521,15 @@ const resetTableHeaders = (table, th) => {
     });
 }
 
-const getCellValue = (tr, idx, isLink) => {
+const getCellValue = (tr: HTMLTableRowElement, idx: number, isLink: boolean): string => {
+    const cell = tr.children[idx] as HTMLElement;
     if (isLink) {
-        const a = tr.children[idx].querySelector("a");
+        const a = cell.querySelector("a");
         if (a != null) {
-            return a.innerText || a.textContent;
+            return a.innerText || (a.textContent ?? "");
         }
     }
-    return tr.children[idx].innerText || tr.children[idx].textContent;
+    return cell.innerText || (cell.textContent ?? "");
 }
 
 const GERMAN_DATE_REGEX = /^\s*(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?\s*$/;
@@ -591,8 +538,8 @@ const GERMAN_DATE_REGEX = /^\s*(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[,\s]+(\d{1,2}):(
  * Parses German dates (DD.MM.YYYY, optionally followed by " HH:MM" or " HH:MM:SS",
  * the separator may also be ", ") into a sortable timestamp. Returns null for anything else.
  */
-const parseGermanDate = (value): number | null => {
-    const match = GERMAN_DATE_REGEX.exec(String(value));
+const parseGermanDate = (value: string): number | null => {
+    const match = GERMAN_DATE_REGEX.exec(value);
     if (match == null) {
         return null;
     }
@@ -610,7 +557,8 @@ const parseGermanDate = (value): number | null => {
     return Number.isNaN(date.getTime()) ? null : date.getTime();
 }
 
-const compareValues = (v1, v2) => {
+/* chronologisch bei deutschen Datumsangaben, numerisch bei Zahlen, sonst alphabetisch */
+const compareValues = (v1: string, v2: string): number => {
     const d1 = parseGermanDate(v1);
     const d2 = parseGermanDate(v2);
     if (d1 !== null && d2 !== null) {
@@ -618,7 +566,7 @@ const compareValues = (v1, v2) => {
     }
 
     // empty date placeholders ("-" or "") sort before real dates, keeping the order consistent
-    const isPlaceholder = (v) => v.toString().trim() === "" || v.toString().trim() === "-";
+    const isPlaceholder = (v: string) => v.trim() === "" || v.trim() === "-";
     if (d1 !== null && isPlaceholder(v2)) {
         return 1;
     }
@@ -626,13 +574,16 @@ const compareValues = (v1, v2) => {
         return -1;
     }
 
-    return v1 !== '' && v2 !== '' && !isNaN(v1) && !isNaN(v2) ? v1 - v2 : v1.toString().localeCompare(v2);
+    return v1 !== '' && v2 !== '' && !isNaN(Number(v1)) && !isNaN(Number(v2))
+        ? Number(v1) - Number(v2)
+        : v1.localeCompare(v2);
 }
 
-const comparer = (idx, asc, isLink) => (a, b) => compareValues(getCellValue(asc ? a : b, idx, isLink), getCellValue(asc ? b : a, idx, isLink));
+const comparer = (idx: number, asc: boolean, isLink: boolean) => (a: HTMLTableRowElement, b: HTMLTableRowElement) =>
+    compareValues(getCellValue(asc ? a : b, idx, isLink), getCellValue(asc ? b : a, idx, isLink));
 
-const clearTable = (table) => {
-    const tbody = table.querySelector("tbody");
+const clearTable = (table: HTMLTableElement) => {
+    const tbody = tbodyOf(table);
 
     const placeholderRow = table.querySelector("tr.empty-placeholder");
     if (placeholderRow) {
@@ -645,7 +596,7 @@ const clearTable = (table) => {
     }
 }
 
-const format = (value, format) => {
+const format = (value: number, format: string): string | number => {
     switch (format) {
         case "EUR":
             return new Intl.NumberFormat("de-DE", {

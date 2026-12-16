@@ -52,7 +52,7 @@ class DeliveryNotePDF extends TransactionPDF
         $this->Cell(30, 10, (string) $this->customer->getKundennummer(), 0, 0, 'R');
         $this->setXY(125, $y + 18);
         $this->Cell(30, 10, "Seite:");
-        $this->Cell(30, 10, $this->getAliasRightShift() . $this->PageNo() . ' von ' . $this->getAliasNbPages(), 0, 0, 'R');
+        $this->pageOfTotalCell(30, 10);
 
         $this->renderItemsTableHeader($y + 39, false);
     }

@@ -21,6 +21,7 @@
     "build": "npm run icons && vite build --config .config/vite.config.ts",
     "icons": "node .config/scripts/generate-icons.mjs",
     "mysqldump": "mysqldump --no-data --routines --triggers -u auftragsmanager -p auftragsbearbeitung --host 127.0.0.1 > database/versions/1.2.2/schema.sql",
+    "typecheck": "tsc --noEmit -p .",
     "lint": "eslint \"public/res/js/**/*.ts\" --config .config/formatter/eslint.config.ts",
     "lint:fix": "eslint \"public/res/js/**/*.ts\" --fix --config .config/formatter/eslint.config.ts",
     "format": "prettier --write ."

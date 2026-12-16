@@ -47,11 +47,20 @@ class CompanyProfile
 
     public static function getLogo(): string
     {
+        $default = ROOT . "public/assets/img/default_image.png";
+
         $image = Image::getLogo();
         if ($image == "") {
-            return ROOT . "public/assets/img/default_image.png";
-        } else {
-            return Link::getFilePath($image, "upload");
+            return $default;
         }
+
+        /* fehlt die Datei (z. B. Staging ohne Uploads), würde jede PDF-Erzeugung abbrechen */
+        $path = Link::getFilePath($image, "upload");
+        if (!is_file($path)) {
+            error_log("Firmenlogo nicht gefunden: $path");
+            return $default;
+        }
+
+        return $path;
     }
 }

@@ -331,6 +331,10 @@ const createUserTable = async () => {
     };
 
     const table = createTable("userTable", options);
+    if (table === undefined) {
+        return;
+    }
+
     const config = tableConfig["user"];
     createHeader(config.columns, table, options);
 

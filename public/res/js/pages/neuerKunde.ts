@@ -1,71 +1,67 @@
-//@ts-nocheck
-
 import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings"
 
-const globalProperties = {
-    company: null,
-    person: null,
-    companyForm: null,
-    privateForm: null,
-    current: null,
-};
+import { FunctionMap } from "../types/types";
 
-const fnNames = {};
+interface Tabs {
+    company: HTMLElement;
+    person: HTMLElement;
+    companyForm: HTMLElement;
+    privateForm: HTMLElement;
+    current: HTMLElement;
+}
+
+let tabs: Tabs;
+
+const fnNames: FunctionMap = {};
 
 function initAddCustomer() {
     addBindings(fnNames);
 
-    globalProperties.company = document.getElementById("showCompanies");
-    globalProperties.person = document.getElementById("showPersons");
-    globalProperties.current = globalProperties.company;
+    const company = document.getElementById("showCompanies") as HTMLElement;
+    const person = document.getElementById("showPersons") as HTMLElement;
 
-    globalProperties.companyForm = document.getElementById("companyForm");
-    globalProperties.privateForm = document.getElementById("privateForm");
+    tabs = {
+        company,
+        person,
+        companyForm: document.getElementById("companyForm") as HTMLElement,
+        privateForm: document.getElementById("privateForm") as HTMLElement,
+        current: company,
+    };
 
-    globalProperties.company.addEventListener("click", () => selectTab(globalProperties.company));
-    globalProperties.person.addEventListener("click", () => selectTab(globalProperties.person));
+    company.addEventListener("click", () => selectTab(company));
+    person.addEventListener("click", () => selectTab(person));
 }
 
 /** Umschalten zwischen Firma und Privatkunde: Zustand über aria-selected/is-active, Formulare nur über `hidden` */
-function selectTab(tab) {
-    if (globalProperties.current == tab) {
+function selectTab(tab: HTMLElement) {
+    if (tabs.current == tab) {
         return;
     }
 
-    const isCompany = tab == globalProperties.company;
-    globalProperties.companyForm.classList.toggle("hidden", !isCompany);
-    globalProperties.privateForm.classList.toggle("hidden", isCompany);
+    const isCompany = tab == tabs.company;
+    tabs.companyForm.classList.toggle("hidden", !isCompany);
+    tabs.privateForm.classList.toggle("hidden", isCompany);
 
-    [globalProperties.company, globalProperties.person].forEach(button => {
+    [tabs.company, tabs.person].forEach(button => {
         const selected = button == tab;
         button.classList.toggle("is-active", selected);
         button.setAttribute("aria-selected", String(selected));
     });
 
-    globalProperties.current = tab;
+    tabs.current = tab;
 }
 
 fnNames.click_sendCustomerData = () => {
-    let form = null;
-    switch (globalProperties.current) {
-        case globalProperties.company:
-            form = document.getElementById("cForm");
-            break;
-        case globalProperties.person:
-            form = document.getElementById("pForm");
-            break;
-        default:
-            return;
-    }
-    const data = new FormData(form);
+    const isCompany = tabs.current == tabs.company;
+    const form = document.getElementById(isCompany ? "cForm" : "pForm") as HTMLFormElement;
 
-    var object = {};
-    data.forEach((value, key) => object[key] = value);
-    object.type = globalProperties.current == globalProperties.company ? "company" : "private";
+    const object: Record<string, FormDataEntryValue> = {};
+    new FormData(form).forEach((value, key) => object[key] = value);
+    object.type = isCompany ? "company" : "private";
 
-    ajax.post(`/api/v1/customer`, object).then(r => {
-        if (r.data.status == "success") {
+    ajax.post<{ status: string; link: string }>(`/api/v1/customer`, object).then(r => {
+        if (r.data?.status == "success") {
             location.href = r.data.link;
         }
     });
