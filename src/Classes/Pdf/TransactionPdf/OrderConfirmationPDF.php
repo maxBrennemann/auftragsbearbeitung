@@ -78,14 +78,19 @@ class OrderConfirmationPDF extends TransactionPDF
             $rows["Angebots-Nr:"] = (string) $this->offer["offerNumber"];
         }
 
-        $rows["Seite:"] = $this->getAliasRightShift() . $this->PageNo() . ' von ' . $this->getAliasNbPages();
+        /* null: Seitenzahl wird erst im Footer eingesetzt, siehe pageOfTotalCell() */
+        $rows["Seite:"] = null;
 
         $this->SetFont("helvetica", "", 12);
         $offset = 0;
         foreach ($rows as $label => $value) {
             $this->setXY(125, $y + $offset);
             $this->Cell(30, 10, $label);
-            $this->Cell(30, 10, $value, 0, 0, 'R');
+            if ($value === null) {
+                $this->pageOfTotalCell(30, 10);
+            } else {
+                $this->Cell(30, 10, $value, 0, 0, 'R');
+            }
             $offset += 6;
         }
 

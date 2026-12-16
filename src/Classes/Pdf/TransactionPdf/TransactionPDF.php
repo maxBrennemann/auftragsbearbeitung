@@ -29,6 +29,9 @@ class TransactionPDF extends PDFGenerator
     protected int $bottomMargin = 30;
     protected string $type = "transaction";
 
+    /** @var array<int, list<array{x: float, y: float, width: float, height: float, family: string, style: string, size: float}>> */
+    private array $pageOfTotalCells = [];
+
     public function __construct(string $title, int $orderId)
     {
         parent::__construct($title);
@@ -223,8 +226,46 @@ class TransactionPDF extends PDFGenerator
         return $this->bottomMargin + $addToOffset;
     }
 
+    /**
+     * Gibt "<Seite> von <Gesamt>" als Zelle an der aktuellen Position aus.
+     * TCPDF 7 kennt die Seitenzahl erst beim Schließen des Dokuments und ersetzt den Platzhalter
+     * von getAliasNbPages() nur in Header/Footer, nicht im Seiteninhalt. Daher wird die Zelle hier nur
+     * reserviert und in Footer() gefüllt, der pro Seite mit bekannter Gesamtzahl aufgerufen wird.
+     */
+    protected function pageOfTotalCell(float $width, float $height): void
+    {
+        $this->pageOfTotalCells[$this->PageNo()][] = [
+            "x" => $this->GetX(),
+            "y" => $this->GetY(),
+            "width" => $width,
+            "height" => $height,
+            "family" => $this->getFontFamily(),
+            "style" => $this->getFontStyle(),
+            "size" => $this->getFontSizePt(),
+        ];
+
+        $this->Cell($width, $height, "", 0, 0, 'R');
+    }
+
+    private function renderPageOfTotalCells(): void
+    {
+        /* Position sichern: Footer() misst Texthöhen mit Breite 0, also ab der aktuellen X-Position */
+        $x = $this->GetX();
+        $y = $this->GetY();
+
+        foreach ($this->pageOfTotalCells[$this->PageNo()] ?? [] as $cell) {
+            $this->SetFont($cell["family"], $cell["style"], $cell["size"]);
+            $this->setXY($cell["x"], $cell["y"]);
+            $this->Cell($cell["width"], $cell["height"], $this->PageNo() . " von " . $this->getAliasNbPages(), 0, 0, 'R');
+        }
+
+        $this->setXY($x, $y);
+    }
+
     public function Footer(): void
     {
+        $this->renderPageOfTotalCells();
+
         $texts = PDFTexts::get($this->type);
         $addToOffset = 0;
         $lineheight = 10;
