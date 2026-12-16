@@ -532,11 +532,52 @@ const getCellValue = (tr: HTMLTableRowElement, idx: number, isLink: boolean): st
     return cell.innerText || (cell.textContent ?? "");
 }
 
-/* numerisch, wenn beide Zellen Zahlen sind, sonst alphabetisch */
-const compareValues = (v1: string, v2: string): number =>
-    v1 !== '' && v2 !== '' && !isNaN(Number(v1)) && !isNaN(Number(v2))
+const GERMAN_DATE_REGEX = /^\s*(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?\s*$/;
+
+/**
+ * Parses German dates (DD.MM.YYYY, optionally followed by " HH:MM" or " HH:MM:SS",
+ * the separator may also be ", ") into a sortable timestamp. Returns null for anything else.
+ */
+const parseGermanDate = (value: string): number | null => {
+    const match = GERMAN_DATE_REGEX.exec(value);
+    if (match == null) {
+        return null;
+    }
+
+    const [, day, month, year, hours, minutes, seconds] = match;
+    const date = new Date(
+        Number(year),
+        Number(month) - 1,
+        Number(day),
+        Number(hours ?? 0),
+        Number(minutes ?? 0),
+        Number(seconds ?? 0),
+    );
+
+    return Number.isNaN(date.getTime()) ? null : date.getTime();
+}
+
+/* chronologisch bei deutschen Datumsangaben, numerisch bei Zahlen, sonst alphabetisch */
+const compareValues = (v1: string, v2: string): number => {
+    const d1 = parseGermanDate(v1);
+    const d2 = parseGermanDate(v2);
+    if (d1 !== null && d2 !== null) {
+        return d1 - d2;
+    }
+
+    // empty date placeholders ("-" or "") sort before real dates, keeping the order consistent
+    const isPlaceholder = (v: string) => v.trim() === "" || v.trim() === "-";
+    if (d1 !== null && isPlaceholder(v2)) {
+        return 1;
+    }
+    if (d2 !== null && isPlaceholder(v1)) {
+        return -1;
+    }
+
+    return v1 !== '' && v2 !== '' && !isNaN(Number(v1)) && !isNaN(Number(v2))
         ? Number(v1) - Number(v2)
         : v1.localeCompare(v2);
+}
 
 const comparer = (idx: number, asc: boolean, isLink: boolean) => (a: HTMLTableRowElement, b: HTMLTableRowElement) =>
     compareValues(getCellValue(asc ? a : b, idx, isLink), getCellValue(asc ? b : a, idx, isLink));
