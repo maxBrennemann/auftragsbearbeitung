@@ -672,6 +672,22 @@
 }
 
 /*
+  Änderungsliste (Changelog): Gedankenstrich in Dunkelblau, Unterpunkte eingerückt und etwas leiser.
+  Ohne @layer, weil sonst die globale Regel `li { margin: 5px }` aus global.css gewinnt.
+*/
+.change-list {
+  display: grid;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  & li { position: relative; margin: 0; padding-left: 1.125rem; }
+  & li::before { content: "–"; position: absolute; left: 0.125rem; color: var(--color-ink); font-weight: 700; }
+  & ul { display: grid; gap: 0.125rem; margin-top: 0.25rem; font-size: 0.8125rem; color: #34414d; }
+  & ul li::before { content: "·"; color: var(--color-text-muted); }
+  & code { padding: 0 0.25rem; font-family: var(--font-mono); font-size: 0.75rem; background-color: var(--color-sheet); border: 1px solid var(--color-line-soft); border-radius: 3px; }
+}
+
+/*
   Rückmeldungen aus node_modules/js-classes (notification()).
   Bewusst ohne @layer: nur so schlagen diese Regeln die Tailwind-Klassen des Pakets (bg-green-500 usw.).
 */
