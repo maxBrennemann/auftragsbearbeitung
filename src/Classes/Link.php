@@ -122,12 +122,6 @@ class Link
 
     public static function getUploadResourceLink(string $resource, string $originalname): string
     {
-        $nameparts = explode(".", $resource, 1);
-
-        if (count($nameparts) == 1) {
-            return $_ENV["REWRITE_BASE"] . "upload/" . $resource . "/" . $originalname;
-        }
-
         return $_ENV["REWRITE_BASE"] . "upload/" . $resource . "/" . $originalname;
     }
 

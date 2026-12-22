@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "9f4b503b8629fc8cf6c505530cfc0ac7",
+    "content-hash": "1782f754a3a007708d93d34203a6fbaf",
     "packages": [
         {
             "name": "guzzlehttp/guzzle",
@@ -466,11 +466,11 @@
         },
         {
             "name": "phpstan/phpstan",
-            "version": "2.1.x-dev",
+            "version": "2.4.1",
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/phpstan/phpstan/zipball/7c9daa46ff76bd04bcd286964cefc7be28830444",
-                "reference": "7c9daa46ff76bd04bcd286964cefc7be28830444",
+                "url": "https://api.github.com/repos/phpstan/phpstan/zipball/bbf7021779e4d878e07921175373886dc8464944",
+                "reference": "bbf7021779e4d878e07921175373886dc8464944",
                 "shasum": ""
             },
             "require": {
@@ -492,6 +492,17 @@
             "notification-url": "https://packagist.org/downloads/",
             "license": [
                 "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Ondřej Mirtes"
+                },
+                {
+                    "name": "Markus Staab"
+                },
+                {
+                    "name": "Vincent Langlet"
+                }
             ],
             "description": "PHPStan - PHP Static Analysis Tool",
             "keywords": [
@@ -515,8 +526,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-07-28T10:03:00+00:00",
-            "published-time": "2026-12-22T11:17:48+00:00"
+            "time": "2026-12-21T22:18:31+00:00",
+            "published-time": "2026-12-21T22:18:53+00:00"
         },
         {
             "name": "psr/container",
@@ -6902,7 +6913,6 @@
     "minimum-stability": "dev",
     "stability-flags": {
         "ergebnis/php-cs-fixer-config": 20,
-        "phpstan/phpstan": 20,
         "shipmonk/composer-dependency-analyser": 20
     },
     "prefer-stable": true,
