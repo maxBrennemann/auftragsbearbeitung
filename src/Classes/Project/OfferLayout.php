@@ -194,7 +194,7 @@ class OfferLayout
         $groupHasItems = [];
         foreach ($content as $entry) {
             if ($entry["type"] === "item") {
-                $anchor = (string) $entry["id"];
+                $anchor = $entry["id"];
                 $itemGroup[$entry["id"]] = $entry["group"];
                 if ($entry["group"] > 0) {
                     $groupHasItems[$entry["group"]] = true;
@@ -204,7 +204,7 @@ class OfferLayout
         $anchor = "start";
         foreach ($content as $entry) {
             if ($entry["type"] === "item") {
-                $anchor = (string) $entry["id"];
+                $anchor = $entry["id"];
             } elseif ($entry["type"] === "text" || !isset($groupHasItems[$entry["id"]])) {
                 $anchored[$anchor][] = $entry;
             }
@@ -225,7 +225,7 @@ class OfferLayout
 
             if ($groupId === 0) {
                 $entries[] = ["id" => $itemId, "type" => "item", "group" => 0];
-                array_push($entries, ...($anchored[(string) $itemId] ?? []));
+                array_push($entries, ...($anchored[$itemId] ?? []));
                 continue;
             }
 
@@ -240,7 +240,7 @@ class OfferLayout
                 $entries[] = ["id" => $memberId, "type" => "item", "group" => $groupId];
             }
             foreach ($members as $memberId) {
-                array_push($entries, ...($anchored[(string) $memberId] ?? []));
+                array_push($entries, ...($anchored[$memberId] ?? []));
             }
         }
 

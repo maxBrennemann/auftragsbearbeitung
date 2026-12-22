@@ -10,7 +10,7 @@ $kunde = $id > 0 ? Fahrzeug::returnCustomer($id) : null;
 
 if ($kunde == null) : ?>
     <div class="note note-warn m-2.5">
-        <p class="note-head"><?= Icon::get("triangle-alert") ?>Kein Fahrzeug ausgewählt</p>
+        <p class="note-head"><?= Icon::get("triangle-exclamation-point") ?>Kein Fahrzeug ausgewählt</p>
         <p>Fahrzeuge werden beim jeweiligen Kunden oder Auftrag verwaltet und von dort aus geöffnet.</p>
     </div>
 <?php else :

@@ -219,7 +219,7 @@ class Produkt
         ]);
 
         foreach ($files as &$file) {
-            $file["Aktionen"] = "<button type=\"button\" class=\"btn-danger btn-icon btn-sm\" data-binding=\"true\" data-fun=\"deleteProductFile\" data-file-id=\"{$file['DateiId']}\" title=\"Datei löschen\" aria-label=\"Datei löschen\">" . Icon::getDefault("trash-2") . "</button>";
+            $file["Aktionen"] = "<button type=\"button\" class=\"btn-danger btn-icon btn-sm\" data-binding=\"true\" data-fun=\"deleteProductFile\" data-file-id=\"{$file['DateiId']}\" title=\"Datei löschen\" aria-label=\"Datei löschen\">" . Icon::getDefault("trash") . "</button>";
             $file["Datei"] = FileController::renderTableCell($file["Datei"], $file["originalname"]);
             $file["Typ"] = FileStats::parseFileType($file["Typ"]);
             $file["Uploaddatum"] = FileController::renderDateCell($file["Uploaddatum"]);

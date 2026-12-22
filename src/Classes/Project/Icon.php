@@ -9,7 +9,7 @@ use MaxBrennemann\PhpUtilities\Tools;
  * Lucide-Icons (https://lucide.dev/icons) serverseitig als SVG ausgeben.
  *
  * Icon::get("pencil")                                  16 px, inline
- * Icon::get("trash-2", 16, ["text-danger"], "Löschen") mit Klassen und Titel (für Icon-Buttons)
+ * Icon::get("trash", 16, ["text-danger"], "Löschen") mit Klassen und Titel (für Icon-Buttons)
  *
  * Die Pfade stehen in icons.json, erzeugt von .config/scripts/generate-icons.mjs
  * (läuft bei npm run dev / npm run build). Eigene Icons: public/res/js/icons/README.md.
@@ -26,13 +26,13 @@ class Icon
         "iconAdd" => "plus",
         "iconAndroid" => "smartphone",
         "iconApplePhone" => "smartphone",
-        "iconArchive" => "archive-restore",
+        "iconArchive" => "archive-arrow-up",
         "iconBell" => "bell",
         "iconChart" => "chart-line",
         "iconCheck" => "check",
         "iconChevronDown" => "chevron-down",
         "iconChevronUp" => "chevron-up",
-        "iconDelete" => "trash-2",
+        "iconDelete" => "trash",
         "iconEdit" => "pencil",
         "iconLinux" => "monitor",
         "iconLogout" => "log-out",
@@ -44,13 +44,13 @@ class Icon
         "iconPersonAdd" => "user-plus",
         "iconPhone" => "smartphone",
         "iconProductAdd" => "tag",
-        "iconRemoveConnection" => "unlink",
+        "iconRemoveConnection" => "link-off",
         "iconSearch" => "search",
         "iconSettings" => "settings",
         "iconTablet" => "tablet",
         "iconUnrecognized" => "circle-question-mark",
         "iconUpload" => "upload",
-        "iconWarning" => "triangle-alert",
+        "iconWarning" => "triangle-exclamation-point",
         "iconWindows" => "monitor",
     ];
 
