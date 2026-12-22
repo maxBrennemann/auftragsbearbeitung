@@ -25,7 +25,7 @@ $paymentTypes = [
 ?>
 <div class="col-span-6">
     <div class="hidden note note-danger m-2.5 flex-col items-start" id="showMissingFileWarning">
-        <p class="note-head"><?= Icon::get("triangle-alert", 14) ?>Datei fehlt</p>
+        <p class="note-head"><?= Icon::get("triangle-exclamation-point", 14) ?>Datei fehlt</p>
         <p>Die PDF-Datei dieser Rechnung wurde nicht gefunden. Sie kann aus den gespeicherten Daten neu erstellt werden.</p>
         <button data-fun="recreateInvoice" data-binding="true" class="btn-secondary mt-2"><?= Icon::get("refresh-cw", 14) ?>Neu erstellen</button>
     </div>

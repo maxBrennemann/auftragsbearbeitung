@@ -61,7 +61,7 @@ use Src\Classes\Project\OrderState;
 
                 <?php if ($isArchived): ?>
                     <button type="button" class="orderOptions btn-ghost btn-icon btn-sm" data-binding="true" data-fun="rearchive" data-order-id="<?= $order['id'] ?>" title="Aus dem Archiv holen" aria-label="Aus dem Archiv holen">
-                        <?= Icon::get("archive-restore") ?>
+                        <?= Icon::get("archive-arrow-up") ?>
                     </button>
                 <?php endif; ?>
             </div>

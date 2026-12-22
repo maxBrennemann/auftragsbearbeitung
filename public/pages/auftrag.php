@@ -24,7 +24,7 @@ try {
 <div class="grid grid-cols-6">
 	<?php if ($orderId <= 0): ?>
 		<div class="col-span-6 note note-warn m-2.5">
-			<p class="note-head"><?= Icon::get("triangle-alert", 14) ?>Kein Auftrag ausgewählt</p>
+			<p class="note-head"><?= Icon::get("triangle-exclamation-point", 14) ?>Kein Auftrag ausgewählt</p>
 			<p>Die Adresse enthält keine gültige Auftragsnummer. Unten einen offenen Auftrag auswählen.</p>
 		</div>
 		<section class="defCont col-span-6">
@@ -85,7 +85,7 @@ try {
 							],
 							[
 								"text" => "Aus dem Archiv holen",
-								"icon" => "archive-restore",
+								"icon" => "archive-arrow-up",
 								"function" => "rearchiveOrder",
 								"show" => $auftrag->getIsArchiviert(),
 							],
@@ -96,7 +96,7 @@ try {
 							],
 							[
 								"text" => "Auftrag löschen",
-								"icon" => "trash-2",
+								"icon" => "trash",
 								"function" => "deleteOrder",
 								"danger" => true,
 								"dividerBefore" => true,

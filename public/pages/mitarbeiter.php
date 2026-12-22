@@ -132,7 +132,7 @@ if ($showUserList) : ?>
                         <p class="text-sm"><?= htmlspecialchars($device["browser"]) ?> auf <?= htmlspecialchars($device["os"]) ?></p>
                         <p class="text-xs text-text-muted">IP-Adresse <?= htmlspecialchars($device["ip_address"]) ?> · zuletzt verwendet <?= $device["lastUsage"] ?></p>
                     </div>
-                    <button class="btn-danger btn-sm" data-fun="removeDevice" data-binding="true" data-device-id="<?= (int) $device["id"] ?>" <?= $canEdit ? "" : "disabled" ?> title="Gerät entfernen; die automatische Anmeldung auf diesem Gerät endet"><?= Icon::get("trash-2", 14) ?>Entfernen</button>
+                    <button class="btn-danger btn-sm" data-fun="removeDevice" data-binding="true" data-device-id="<?= (int) $device["id"] ?>" <?= $canEdit ? "" : "disabled" ?> title="Gerät entfernen; die automatische Anmeldung auf diesem Gerät endet"><?= Icon::get("trash", 14) ?>Entfernen</button>
                 </div>
             <?php endforeach; ?>
         </div>

@@ -52,7 +52,7 @@ for (const name of [...used.keys()].sort()) {
         icons[name] = custom[name];
         continue;
     }
-    const file = path.join(lucideDir, `${name}.js`);
+    const file = path.join(lucideDir, `${name}.mjs`);
     if (!existsSync(file)) {
         missing.push(`${name} (${used.get(name)})`);
         continue;
