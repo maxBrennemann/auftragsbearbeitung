@@ -6,6 +6,17 @@ updates:
       interval: "weekly"
     target-branch: "development"
     open-pull-requests-limit: 5
+    groups:
+      npm-minor-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      # Blocked by eslint-plugin-import and typescript-eslint, remove once supported
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@eslint/js"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "composer"
     directory: "/"
@@ -13,3 +24,6 @@ updates:
       interval: "weekly"
     target-branch: "development"
     open-pull-requests-limit: 5
+    groups:
+      composer-minor-patch:
+        update-types: ["minor", "patch"]
