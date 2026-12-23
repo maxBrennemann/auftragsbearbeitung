@@ -38,7 +38,7 @@ $selectable = $selectable ?? false;
                             <span class="block text-xs text-text-muted break-words"><?= $details ?></span>
                         <?php endif; ?>
                     </span>
-                    <button type="button" class="col-start-3 row-start-1 btn-ghost btn-icon btn-sm text-danger" data-color-id="<?= (int) $color['id'] ?>" data-fun="removeColor" data-binding="true" title="Farbe vom Auftrag entfernen" aria-label="Farbe vom Auftrag entfernen"><?= Icon::get("unlink") ?></button>
+                    <button type="button" class="col-start-3 row-start-1 btn-ghost btn-icon btn-sm text-danger" data-color-id="<?= (int) $color['id'] ?>" data-fun="removeColor" data-binding="true" title="Farbe vom Auftrag entfernen" aria-label="Farbe vom Auftrag entfernen"><?= Icon::get("link-off") ?></button>
                 </li>
             <?php endif; ?>
         <?php endforeach; ?>

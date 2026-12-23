@@ -89,7 +89,7 @@ $sections = [
 			</div>
 
 			<div class="mt-5 note note-warn">
-				<p class="note-head"><?= Icon::get("triangle-alert") ?>Achtung</p>
+				<p class="note-head"><?= Icon::get("triangle-exclamation-point") ?>Achtung</p>
 				<label class="field-label mt-1" for="newInvoiceNumber">Aktuelle Rechnungsnummer</label>
 				<div class="flex gap-2 mt-1">
 					<input type="number" id="newInvoiceNumber" class="input-primary flex-1" value="<?= InvoiceNumberTracker::getMaxInvoiceNumber() ?>">
@@ -120,7 +120,7 @@ $sections = [
 			<div class="relative mb-3 p-3 grid place-items-center bg-[#f6f7f8] border border-line-soft rounded-control <?= $companyLogo ? "" : "hidden" ?>" id="companyLogo">
 				<img src="<?= $companyLogo ? Link::getResourcesShortLink($companyLogo, "upload") : "" ?>" class="max-h-20 object-contain" alt="Aktuelles Firmenlogo">
 				<button type="button" class="btn-danger btn-icon btn-sm absolute top-1.5 right-1.5" data-fun="deleteLogo" data-binding="true" title="Logo löschen" aria-label="Logo löschen">
-					<?= Icon::get("trash-2") ?>
+					<?= Icon::get("trash") ?>
 				</button>
 			</div>
 			<?= TemplateController::getTemplate("uploadFile", [

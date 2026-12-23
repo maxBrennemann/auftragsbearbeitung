@@ -1,0 +1,39 @@
+name: PR Build
+
+on:
+  pull_request:
+    branches:
+      - main
+      - development
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Docker Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # Same targets as build.yml, but nothing is pushed or deployed
+      - name: Build PHP image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: .config/Dockerfile.prod
+          target: php-base
+          push: false
+
+      - name: Build Web image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: .config/Dockerfile.prod
+          target: web-base
+          push: false

@@ -120,7 +120,7 @@ $offerGroups = OfferGroup::getForOffer($offer->getId());
                         <?php if ($text["id"] != 0) : ?>
                             <div class="flex items-center gap-0.5">
                                 <button type="button" class="btn-ghost btn-icon btn-sm" data-id="<?= $text["id"] ?>" data-binding="true" data-fun="editText" title="Text bearbeiten" aria-label="Text bearbeiten"><?= Icon::get("pencil") ?></button>
-                                <button type="button" class="btn-ghost btn-icon btn-sm text-danger" data-id="<?= $text["id"] ?>" data-binding="true" data-fun="deleteText" title="Text löschen" aria-label="Text löschen"><?= Icon::get("trash-2") ?></button>
+                                <button type="button" class="btn-ghost btn-icon btn-sm text-danger" data-id="<?= $text["id"] ?>" data-binding="true" data-fun="deleteText" title="Text löschen" aria-label="Text löschen"><?= Icon::get("trash") ?></button>
                             </div>
                         <?php endif; ?>
                     </div>
@@ -145,7 +145,7 @@ $offerGroups = OfferGroup::getForOffer($offer->getId());
             <div class="flex gap-2" data-id="<?= $group["id"] ?>">
                 <input class="input-primary flex-1" value="<?= htmlspecialchars($group["title"], ENT_QUOTES) ?>" aria-label="Name der Variante" data-id="<?= $group["id"] ?>" data-write="true" data-fun="renameGroup" <?= $isFinal ? "disabled" : "" ?>>
                 <?php if (!$isFinal): ?>
-                    <button type="button" class="btn-ghost btn-icon text-danger" data-id="<?= $group["id"] ?>" data-binding="true" data-fun="deleteGroup" title="Variante löschen" aria-label="Variante löschen"><?= Icon::get("trash-2") ?></button>
+                    <button type="button" class="btn-ghost btn-icon text-danger" data-id="<?= $group["id"] ?>" data-binding="true" data-fun="deleteGroup" title="Variante löschen" aria-label="Variante löschen"><?= Icon::get("trash") ?></button>
                 <?php endif; ?>
             </div>
         <?php endforeach; ?>
@@ -184,7 +184,7 @@ $offerGroups = OfferGroup::getForOffer($offer->getId());
             <p class="text-sm text-text-muted">Das Angebot ist abgeschlossen.</p>
         <?php endif; ?>
         <?php if ($offer->getState()->value !== "accepted"): ?>
-            <button class="btn-danger ml-auto" data-fun="deleteOffer" data-binding="true"><?= Icon::get("trash-2") ?>Angebot löschen</button>
+            <button class="btn-danger ml-auto" data-fun="deleteOffer" data-binding="true"><?= Icon::get("trash") ?>Angebot löschen</button>
         <?php endif; ?>
     </div>
     <span class="group-label mt-5 mb-2">Verlauf</span>

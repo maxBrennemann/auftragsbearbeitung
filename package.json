@@ -2,10 +2,10 @@
   "devDependencies": {
     "@eslint/js": "^9.39.4",
     "@tailwindcss/vite": "^4.2.4",
-    "@types/node": "^25.9.2",
+    "@types/node": "^26.6.12",
     "@typescript-eslint/eslint-plugin": "^8.61.0",
     "@typescript-eslint/parser": "^8.61.0",
-    "cypress": "^15.17.0",
+    "cypress": "^16.6.0",
     "eslint": "^9.32.2",
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-sort-imports-es6-autofix": "^0.6.0",
@@ -13,7 +13,7 @@
     "globals": "^17.6.0",
     "jiti": "^2.7.0",
     "typescript": "^6.0.3",
-    "vite": "^8.0.16"
+    "vite": "^8.4.5"
   },
   "scripts": {
     "dev": "npm run icons && (./console autoUpgrade --skip-migration & vite --config .config/vite.config.ts)",
@@ -31,7 +31,7 @@
     "colorpicker": "git+https://github.com/maxBrennemann/colorpicker.git#v1.0.2",
     "date-fns": "^4.1.0",
     "js-classes": "git+https://github.com/maxBrennemann/js-functions.git#v0.8.2",
-    "lucide": "^0.577.0"
+    "lucide": "^1.95.0"
   },
   "name": "auftragsbearbeitung",
   "description": "The Invoice and Order Management System is a web-based application built using PHP, JavaScript, and HTML. The system allows businesses to manage customer orders, products, pricing, invoices, and customer data.",
@@ -41,7 +41,7 @@
   "license": "ISC",
   "type": "module",
   "allowScripts": {
-    "cypress@15.21.2": true,
+    "cypress@16.6.0": true,
     "fsevents@2.3.3": true,
     "github:maxBrennemann/js-functions#39189bf1b046c62aa06addd295e74e3bad747230": true
   }

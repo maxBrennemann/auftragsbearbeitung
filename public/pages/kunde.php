@@ -17,7 +17,7 @@ try {
 
 if ($customerId == 0): ?>
 	<div class="note note-warn m-2.5">
-		<p class="note-head"><?= Icon::get("triangle-alert") ?>Kunde nicht gefunden</p>
+		<p class="note-head"><?= Icon::get("triangle-exclamation-point") ?>Kunde nicht gefunden</p>
 		<p>Zu dieser Kundennummer gibt es keinen Eintrag. <a href="<?= Link::getPageLink("neuer-kunde") ?>" class="link-primary">Neuen Kunden anlegen</a></p>
 	</div>
 <?php else:
@@ -59,7 +59,7 @@ if ($customerId == 0): ?>
 					],
 					[
 						"text" => "Kunde löschen",
-						"icon" => "trash-2",
+						"icon" => "trash",
 						"function" => "deleteCustomer",
 						"danger" => true,
 						"dividerBefore" => true,

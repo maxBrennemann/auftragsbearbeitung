@@ -202,7 +202,7 @@ $pdfPreview = function (string $meta = "") use ($invoiceId, $orderId): string {
 							<?php if ($text["id"] != 0) : ?>
 								<div class="flex items-center gap-0.5">
 									<button type="button" class="btn-ghost btn-icon btn-sm" data-id="<?= $text["id"] ?>" data-binding="true" data-fun="editText" title="Text bearbeiten" aria-label="Text bearbeiten"><?= Icon::get("pencil") ?></button>
-									<button type="button" class="btn-ghost btn-icon btn-sm text-danger" data-id="<?= $text["id"] ?>" data-binding="true" data-fun="deleteText" title="Text löschen" aria-label="Text löschen"><?= Icon::get("trash-2") ?></button>
+									<button type="button" class="btn-ghost btn-icon btn-sm text-danger" data-id="<?= $text["id"] ?>" data-binding="true" data-fun="deleteText" title="Text löschen" aria-label="Text löschen"><?= Icon::get("trash") ?></button>
 								</div>
 							<?php endif; ?>
 						</div>
@@ -248,7 +248,7 @@ $pdfPreview = function (string $meta = "") use ($invoiceId, $orderId): string {
 
 <?php else: ?>
 	<div class="note note-danger m-2.5">
-		<p class="note-head"><?= Icon::get("triangle-alert") ?>Rechnung nicht gefunden</p>
+		<p class="note-head"><?= Icon::get("triangle-exclamation-point") ?>Rechnung nicht gefunden</p>
 		<p>Zu dieser Nummer gibt es keine Rechnung, oder sie konnte nicht geladen werden.</p>
 		<button class="btn-secondary mt-2" data-binding="true" data-fun="goBack"><?= Icon::get("arrow-left") ?>Zurück</button>
 	</div>
