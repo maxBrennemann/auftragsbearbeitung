@@ -42,6 +42,19 @@ class Ajax
         $path = $response["path"];
         $routeType = $response["routeType"];
 
+        /*
+         * CSRF protection for cookie-authenticated requests: browsers send Sec-Fetch-Site, the frontend only
+         * makes same-origin requests. Token-based clients (hooks) and non-browser clients send no such header.
+         */
+        $fetchSite = $_SERVER["HTTP_SEC_FETCH_SITE"] ?? "";
+        if (
+            $_SERVER["REQUEST_METHOD"] !== "GET"
+            && !in_array($routeType, self::$authTokenRoutes)
+            && in_array($fetchSite, ["cross-site", "same-site"], true)
+        ) {
+            JSONResponseHandler::throwError(403, "Cross-site request blocked");
+        }
+
         if (
             !SessionController::isLoggedIn()
             && !in_array($routeType, self::$publicRoutes)
