@@ -5,6 +5,7 @@ namespace Src\Classes\Routes;
 use MaxBrennemann\PhpUtilities\Router\Routes;
 use MaxBrennemann\PhpUtilities\JSONResponseHandler;
 use Src\Classes\Controller\AccessTokenController;
+use Src\Classes\Controller\LoginThrottle;
 use Src\Classes\ResourceManager;
 
 class HookRoutes extends Routes
@@ -12,8 +13,11 @@ class HookRoutes extends Routes
 
     public static function handleRequest(string $route): void
     {
+        LoginThrottle::check("token");
+
         $token = ResourceManager::getBearerToken();
         if (!AccessTokenController::isValid($token)) {
+            LoginThrottle::registerFailure("token");
             ResourceManager::outputHeaderJSON();
             JSONResponseHandler::throwError(401, "Unauthorized API access");
         }

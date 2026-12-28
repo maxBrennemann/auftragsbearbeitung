@@ -2,6 +2,7 @@
 
 namespace Src\Classes;
 
+use Src\Classes\Controller\LoginThrottle;
 use Src\Classes\Controller\SessionController;
 use Src\Classes\Project\User;
 use MaxBrennemann\PhpUtilities\DBAccess;
@@ -59,7 +60,12 @@ class Login
             "username" => $loginCredentials
         ]);
 
+        /* failures are counted per user, for unknown users per entered name */
+        $account = empty($user) ? "name:$loginCredentials" : "user:" . $user[0]["id"];
+        LoginThrottle::check("login", $account);
+
         if (empty($user)) {
+            LoginThrottle::registerFailure("login", $account);
             JSONResponseHandler::throwError(401, [
                 "status" => "error"
             ]);
@@ -78,10 +84,12 @@ class Login
 
         /* check password */
         if (password_verify($password, $user["password"])) {
+            LoginThrottle::clear("login", "user:" . $user["id"]);
             SessionController::login((int) $user["id"]);
             return self::getDeviceKey();
         }
 
+        LoginThrottle::registerFailure("login", "user:" . $user["id"]);
         JSONResponseHandler::throwError(401, [
             "status" => "error"
         ]);
@@ -281,15 +289,20 @@ class Login
         $isTablet = Tools::get("isTablet") == "true";
         $deviceType = self::castDevice($isMobile, $isTablet);
 
+        LoginThrottle::check("autologin");
+
         $data = DBAccess::selectQuery("SELECT id, browser_agent, browser, os, device_type FROM user_devices WHERE md_hash = :deviceKey", [
             "deviceKey" => Tools::get("deviceKey"),
         ]);
 
         if (empty($data)) {
+            LoginThrottle::registerFailure("autologin");
             return false;
         }
 
         $deviceId = $data[0]["id"];
+        $account = "device:$deviceId";
+        LoginThrottle::check("autologin", $account);
 
         if (
             $data[0]['browser_agent'] == $userAgent
@@ -310,14 +323,17 @@ class Login
             ]);
 
             if (count($data) == 0) {
+                LoginThrottle::registerFailure("autologin", $account);
                 return false;
             } else {
+                LoginThrottle::clear("autologin", $account);
                 SessionController::login((int) $data[0]["user_id"]);
                 self::updateDeviceLastUsage((int) $deviceId);
                 return self::getLoginKey((int) $deviceId);
             }
         } 
         
+        LoginThrottle::registerFailure("autologin", $account);
         return false;
     }
 
