@@ -48,7 +48,7 @@ class Mailer
 
             $this->mail->addEmbeddedImage(CompanyProfile::getLogo(), 'logo');
             foreach ($attachments ?? [] as $path => $name) {
-                $this->mail->addAttachment($path, $name);
+                $this->mail->addAttachment($path, self::withFileExtension($name, $path));
             }
             
             $this->mail->Subject = $subject;
@@ -61,5 +61,19 @@ class Mailer
             Protocol::write("Mail error: {$e->getMessage()}");
             return false;
         }
+    }
+
+    /**
+     * Die Anhangsnamen sind Dokumenttitel ("Rechnung 123 für ..."); ohne Endung öffnen viele
+     * Mailprogramme den Anhang nicht als PDF. Die Endung wird daher von der Datei übernommen.
+     */
+    private static function withFileExtension(string $name, string $path): string
+    {
+        $extension = pathinfo($path, PATHINFO_EXTENSION);
+        if ($extension === "" || str_ends_with(strtolower($name), "." . strtolower($extension))) {
+            return $name;
+        }
+
+        return $name . "." . $extension;
     }
 }
