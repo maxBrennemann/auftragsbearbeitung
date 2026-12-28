@@ -200,8 +200,11 @@ functionNames.write_serviceDateWeek = (e: Event) => {
     writePerformanceDate(element.value, "week");
 }
 
-const writePerformanceDate = (value: string, type: "date" | "week") => {
-    if (!value) {
+type PerformanceDateType = "date" | "week" | "invoice_date";
+
+/* bei "invoice_date" (Hinweis „entspricht dem Rechnungsdatum“) wird kein Datum mitgeschickt */
+const writePerformanceDate = (value: string, type: PerformanceDateType) => {
+    if (!value && type !== "invoice_date") {
         return;
     }
 
@@ -236,15 +239,22 @@ functionNames.write_togglePerformanceDateVisibility = (e: Event) => {
 
 functionNames.write_selectPerformanceDateType = (e: Event) => {
     const element = e.target as HTMLSelectElement;
-    const type = element.value as "date" | "week";
+    const type = element.value as PerformanceDateType;
 
     const dateInput = document.getElementById("performanceDateInput") as HTMLInputElement;
     const weekInput = document.getElementById("performanceWeekInput") as HTMLInputElement;
+    const invoiceDateHint = document.getElementById("performanceDateInvoiceDateHint");
 
-    dateInput.classList.toggle("hidden", type === "week");
-    weekInput.classList.toggle("hidden", type === "date");
+    dateInput.classList.toggle("hidden", type !== "date");
+    weekInput.classList.toggle("hidden", type !== "week");
+    invoiceDateHint?.classList.toggle("hidden", type !== "invoice_date");
 
-    writePerformanceDate(type === "week" ? weekInput.value : dateInput.value, type);
+    const values: Record<PerformanceDateType, string> = {
+        date: dateInput.value,
+        week: weekInput.value,
+        invoice_date: "",
+    };
+    writePerformanceDate(values[type], type);
 }
 
 /*
