@@ -78,7 +78,8 @@ class InvoiceHelper
                     FROM invoice_reminder r
                     WHERE r.invoice_id = invoice.id
                     ORDER BY r.level DESC, r.sent_date DESC
-                    LIMIT 1), '') AS Mahnstufe
+                    LIMIT 1), '') AS Mahnstufe,
+                (SELECT COALESCE(MAX(r.level), 0) FROM invoice_reminder r WHERE r.invoice_id = invoice.id) AS reminder_level
 			FROM auftrag, kunde, invoice
 			WHERE auftrag.Kundennummer = kunde.Kundennummer 
 				AND Rechnungsnummer != 0
