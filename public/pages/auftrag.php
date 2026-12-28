@@ -179,7 +179,7 @@ try {
 						$optionsDefault = true;
 						foreach ($contactPersons as $contact):
 						    $selected = $contact["isSelected"] ? "selected" : "";
-						    $optionsDefault = $contact["isSelected"] ? false : true;
+						    $optionsDefault = $optionsDefault && !$contact["isSelected"];
 						    ?>
 							<option value="<?= $contact["id"] ?>" <?= $selected ?>><?= $contact["firstName"] ?> <?= $contact["lastName"] ?></option>
 						<?php endforeach; ?>
