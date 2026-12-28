@@ -17,7 +17,7 @@ class OrderConfirmationPDF extends TransactionPDF
 {
     protected string $type = "orderConfirmation";
     private bool $showPrices;
-    /** @var array{offerNumber: int, variant: string}|null */
+    /** @var array{id: int, offerNumber: int, variant: string, customerReference: string}|null */
     private ?array $offer;
 
     public function __construct(int $orderId, bool $showPrices = true)

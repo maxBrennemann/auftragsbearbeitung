@@ -126,22 +126,39 @@ class OfferPDF extends TransactionPDF
         $validUntilTimestamp = $validUntil ? strtotime($validUntil) : false;
         $validUntilFormatted = $validUntilTimestamp !== false ? date("d.m.Y", $validUntilTimestamp) : "-";
 
+        $rows = [
+            "Angebots-Nr:" => (string) $this->getOfferNumber(),
+            "Datum:" => date("d.m.Y", (int) strtotime($this->offer->getOfferDate())),
+            "Gültig bis:" => $validUntilFormatted,
+        ];
+
+        $performanceDate = $this->offer->getPerformanceDate();
+        if ($performanceDate !== null) {
+            $rows["Leistungsdatum:"] = date("d.m.Y", (int) strtotime($performanceDate));
+        }
+
+        $rows["Kunden-Nr.:"] = (string) $this->customer->getKundennummer();
+
+        $customerReference = $this->offer->getCustomerReference();
+        if ($customerReference !== "") {
+            $rows["Ihre Referenz:"] = $customerReference;
+        }
+
+        /* null: Seitenzahl wird erst im Footer eingesetzt, siehe pageOfTotalCell() */
+        $rows["Seite:"] = null;
+
         $this->SetFont("helvetica", "", 12);
-        $this->setXY(125, $y);
-        $this->Cell(30, 10, "Angebots-Nr:");
-        $this->Cell(30, 10, (string) $this->getOfferNumber(), 0, 0, 'R');
-        $this->setXY(125, $y + 6);
-        $this->Cell(30, 10, "Datum:");
-        $this->Cell(30, 10, date("d.m.Y"), 0, 0, 'R');
-        $this->setXY(125, $y + 12);
-        $this->Cell(30, 10, "Gültig bis:");
-        $this->Cell(30, 10, $validUntilFormatted, 0, 0, 'R');
-        $this->setXY(125, $y + 18);
-        $this->Cell(30, 10, "Kunden-Nr.:");
-        $this->Cell(30, 10, (string) $this->customer->getKundennummer(), 0, 0, 'R');
-        $this->setXY(125, $y + 24);
-        $this->Cell(30, 10, "Seite:");
-        $this->pageOfTotalCell(30, 10);
+        $offset = 0;
+        foreach ($rows as $label => $value) {
+            $this->setXY(125, $y + $offset);
+            $this->Cell(30, 10, $label);
+            if ($value === null) {
+                $this->pageOfTotalCell(30, 10);
+            } else {
+                $this->Cell(30, 10, $this->fitText($value, 32), 0, 0, 'R');
+            }
+            $offset += 6;
+        }
 
         $this->renderItemsTableHeader($y + 45);
     }

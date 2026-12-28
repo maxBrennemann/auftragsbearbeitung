@@ -17,8 +17,12 @@ class Angebot
     private OfferState $state = OfferState::Open;
     private int $offerNumber = 0;
     private ?string $validUntil = null;
+    private ?string $creationDate = null;
+    private ?string $performanceDate = null;
+    private string $customerReference = "";
     private int $addressId = 0;
     private int $contactId = 0;
+    private int $orderId = 0;
 
     /** @var array<int, array<string>> */
     private array $fahrzeuge;
@@ -31,7 +35,7 @@ class Angebot
             throw new \Exception("Kunde nicht gefunden");
         }
 
-        $data = DBAccess::selectQuery("SELECT `state`, offer_number, valid_until, contact_id, address_id FROM offer WHERE id = :offerId AND customer_id = :customerId;", [
+        $data = DBAccess::selectQuery("SELECT `state`, offer_number, creation_date, valid_until, performance_date, customer_reference, contact_id, address_id, order_id FROM offer WHERE id = :offerId AND customer_id = :customerId;", [
             "offerId" => $offerId,
             "customerId" => $customerId,
         ]);
@@ -43,10 +47,14 @@ class Angebot
         $this->state = OfferState::tryFrom($data[0]["state"]) ?? OfferState::Open;
         $this->offerNumber = (int) $data[0]["offer_number"];
         $this->validUntil = $data[0]["valid_until"];
+        $this->creationDate = $data[0]["creation_date"];
+        $this->performanceDate = $data[0]["performance_date"];
+        $this->customerReference = (string) ($data[0]["customer_reference"] ?? "");
         $this->offerId = $offerId;
         $this->customerId = $customerId;
         $this->addressId = (int) $data[0]["address_id"];
         $this->contactId = (int) $data[0]["contact_id"];
+        $this->orderId = (int) $data[0]["order_id"];
         $this->fahrzeuge = Fahrzeug::getSelection($customerId);
     }
 
@@ -88,6 +96,31 @@ class Angebot
         return $this->validUntil;
     }
 
+    /**
+     * Angebotsdatum (Y-m-d), wird im PDF als "Datum" gedruckt
+     */
+    public function getOfferDate(): string
+    {
+        $timestamp = $this->creationDate !== null ? strtotime($this->creationDate) : false;
+        return date("Y-m-d", $timestamp !== false ? $timestamp : time());
+    }
+
+    /**
+     * Leistungsdatum (Y-m-d) oder null, wenn keins angegeben ist
+     */
+    public function getPerformanceDate(): ?string
+    {
+        return $this->performanceDate;
+    }
+
+    /**
+     * Anfrage-/Bestellnummer des Kunden
+     */
+    public function getCustomerReference(): string
+    {
+        return $this->customerReference;
+    }
+
     public function getCustomer(): Kunde
     {
         return $this->customer;
@@ -96,6 +129,14 @@ class Angebot
     public function getAddressId(): int
     {
         return $this->addressId;
+    }
+
+    /**
+     * Auftrag, der aus dem angenommenen Angebot angelegt wurde (0 = keiner)
+     */
+    public function getOrderId(): int
+    {
+        return $this->orderId;
     }
 
     public function getContactId(): int
@@ -177,6 +218,15 @@ class Angebot
         ]);
     }
 
+    /**
+     * Ob das Angebot schon einmal per E-Mail versendet wurde (laut Verlauf)
+     */
+    public function wasSent(): bool
+    {
+        $history = OrderHistory::getOfferHistory($this->offerId);
+        return array_any($history, fn($entry) => $entry["state"] === OrderHistory::STATE_SENT);
+    }
+
     public function getCustomerEmail(): false|string
     {
         $email = $this->customer->getEmail();
@@ -191,10 +241,13 @@ class Angebot
      */
     public static function getOpenOffers(): array
     {
-        $query = "SELECT o.id, o.creation_date, o.customer_id, CONCAT(k.Vorname, ' ', k.Nachname) AS name
+        $query = "SELECT o.id, o.offer_number, o.creation_date, o.valid_until, o.customer_id, o.customer_reference,
+                k.Firmenname AS company, CONCAT(k.Vorname, ' ', k.Nachname) AS name,
+                (SELECT COUNT(*) FROM posten p WHERE p.offer_id = o.id) AS item_count
             FROM offer o, kunde k
             WHERE o.`state` = :state
-                AND k.Kundennummer = o.customer_id;";
+                AND k.Kundennummer = o.customer_id
+            ORDER BY o.creation_date DESC, o.id DESC;";
         return DBAccess::selectQuery($query, [
             "state" => OfferState::Open->value,
         ]);
@@ -378,11 +431,11 @@ class Angebot
     /**
      * Das angenommene Angebot, aus dem ein Auftrag angelegt wurde.
      *
-     * @return array{offerNumber: int, variant: string}|null
+     * @return array{id: int, offerNumber: int, variant: string, customerReference: string}|null
      */
     public static function getAcceptedForOrder(int $orderId): ?array
     {
-        $data = DBAccess::selectQuery("SELECT o.offer_number, g.title
+        $data = DBAccess::selectQuery("SELECT o.id, o.offer_number, o.customer_reference, g.title
             FROM offer o
             LEFT JOIN offer_group g ON g.id = o.accepted_group_id
             WHERE o.order_id = :orderId AND o.`state` = :state
@@ -397,8 +450,10 @@ class Angebot
         }
 
         return [
+            "id" => (int) $data[0]["id"],
             "offerNumber" => (int) $data[0]["offer_number"],
             "variant" => (string) ($data[0]["title"] ?? ""),
+            "customerReference" => (string) ($data[0]["customer_reference"] ?? ""),
         ];
     }
 
@@ -438,7 +493,8 @@ class Angebot
             "vehicles" => $offer->fahrzeuge,
             "customerId" => $offer->customerId,
             "services" => $services,
-            "history" => OrderHistory::representOfferHistoryAsHTML($offer->offerId),
+            "history" => OrderHistory::representOfferHistoryAsHTML($offer->offerId, 3, true),
+            "wasSent" => $offer->wasSent(),
         ]);
 
         JSONResponseHandler::sendResponse([
@@ -454,6 +510,65 @@ class Angebot
         $items = Posten::getOfferItems($offerId);
 
         JSONResponseHandler::sendResponse(Posten::formatItemsForTable($items));
+    }
+
+    /**
+     * Summen für die Übersicht unter den Posten, gerechnet wie im PDF:
+     * gemeinsame Posten plus je Variante deren eigene Posten.
+     *
+     * @return array{shared: float, vatRate: float, groups: array<int, array{title: string, net: float}>}
+     */
+    public function getTotals(): array
+    {
+        $items = Posten::getOfferItems($this->offerId);
+        $groups = OfferGroup::getForOffer($this->offerId);
+        $groupMap = OfferGroup::getItemGroupMap($this->offerId);
+
+        $groupSums = [];
+        foreach ($groups as $group) {
+            $groupSums[$group["id"]] = [
+                "title" => $group["title"],
+                "net" => 0.0,
+            ];
+        }
+
+        $shared = 0.0;
+        foreach ($items as $item) {
+            $groupId = $groupMap[$item->getPostennummer()] ?? 0;
+            if (isset($groupSums[$groupId])) {
+                $groupSums[$groupId]["net"] += $item->bekommePreis();
+            } else {
+                $shared += $item->bekommePreis();
+            }
+        }
+
+        $vatRaw = Settings::get('invoice.vatRate');
+
+        return [
+            "shared" => $shared,
+            "vatRate" => is_numeric($vatRaw) ? (float) $vatRaw / 100.0 : 0.19,
+            "groups" => array_values($groupSums),
+        ];
+    }
+
+    public static function getSummary(): void
+    {
+        $offerId = (int) Tools::get("offerId");
+        $data = DBAccess::selectQuery("SELECT customer_id FROM offer WHERE id = :offerId;", [
+            "offerId" => $offerId,
+        ]);
+
+        if (empty($data)) {
+            JSONResponseHandler::returnNotFound("Angebot nicht gefunden");
+        }
+
+        $offer = new Angebot($offerId, (int) $data[0]["customer_id"]);
+
+        JSONResponseHandler::sendResponse([
+            "template" => TemplateController::getTemplate("offerSummary", [
+                "totals" => $offer->getTotals(),
+            ]),
+        ]);
     }
 
     public static function getPDF(): void
@@ -481,6 +596,63 @@ class Angebot
             "addressId" => $addressId,
             "offerId" => $offerId,
             "customerId" => $customerId,
+        ]);
+
+        JSONResponseHandler::returnOK();
+    }
+
+    /**
+     * Speichert Angebotsdatum, Gültig bis, Leistungsdatum und die Referenz des Kunden.
+     * Es wird nur das übergebene Feld geändert.
+     */
+    public static function setData(): void
+    {
+        $offerId = (int) Tools::get("offerId");
+        $field = (string) Tools::get("field");
+        $value = trim((string) Tools::get("value"));
+
+        $columns = [
+            "offerDate" => "creation_date",
+            "validUntil" => "valid_until",
+            "performanceDate" => "performance_date",
+            "customerReference" => "customer_reference",
+        ];
+
+        if (!isset($columns[$field])) {
+            JSONResponseHandler::sendErrorResponse(400, "Unbekanntes Feld");
+            return;
+        }
+
+        $data = DBAccess::selectQuery("SELECT `state` FROM offer WHERE id = :offerId;", [
+            "offerId" => $offerId,
+        ]);
+
+        if (empty($data)) {
+            JSONResponseHandler::throwError(404, "Angebot existiert nicht");
+        }
+
+        $state = OfferState::tryFrom($data[0]["state"]) ?? OfferState::Open;
+        if ($state->isFinal()) {
+            JSONResponseHandler::throwError(400, "Angebot ist bereits abgeschlossen");
+        }
+
+        if ($field === "customerReference") {
+            $value = mb_substr($value, 0, 64);
+        } else if ($value !== "") {
+            $date = \DateTime::createFromFormat("!Y-m-d", $value);
+            if ($date === false || $date->format("Y-m-d") !== $value) {
+                JSONResponseHandler::sendErrorResponse(400, "Ungültiges Datum");
+                return;
+            }
+        } else if ($field !== "performanceDate") {
+            JSONResponseHandler::sendErrorResponse(400, "Das Datum darf nicht leer sein");
+            return;
+        }
+
+        $column = $columns[$field];
+        DBAccess::updateQuery("UPDATE offer SET `$column` = :value WHERE id = :offerId;", [
+            "value" => $value === "" ? null : $value,
+            "offerId" => $offerId,
         ]);
 
         JSONResponseHandler::returnOK();

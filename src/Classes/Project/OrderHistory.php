@@ -121,11 +121,13 @@ class OrderHistory
         ]);
     }
 
-    public static function representOfferHistoryAsHTML(int $offerId): string
+    public static function representOfferHistoryAsHTML(int $offerId, int $limit = 8, bool $compact = false): string
     {
         $history = self::getOfferHistory($offerId);
         return TemplateController::getTemplate("orderHistory", [
             "historyElement" => $history,
+            "limit" => $limit,
+            "compact" => $compact,
         ]);
     }
 }
