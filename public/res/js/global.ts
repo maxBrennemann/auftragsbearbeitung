@@ -1,5 +1,6 @@
 //@ts-nocheck
 import "../css/input.css";
+import "./classes/uuidFallback";
 import "./classes/loadtime";
 
 if (import.meta.env.VITE_DEBUG_CSS === 'true') {
