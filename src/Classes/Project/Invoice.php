@@ -16,6 +16,10 @@ class Invoice
     public const STATUS_FINALIZED = "finalized";
     public const STATUS_CANCELLED = "cancelled";
 
+    /* Leistungsdatum: konkreter Tag, Kalenderwoche oder Hinweis, dass es dem Rechnungsdatum entspricht */
+    public const PERFORMANCE_DATE_TYPES = ["date", "week", "invoice_date"];
+    public const PERFORMANCE_DATE_INVOICE_DATE_TEXT = "Wenn nicht anders angegeben entspricht das Leistungsdatum dem Rechnungsdatum";
+
     private Auftrag $auftrag;
     private int $addressId = 0;
     private int $contactId = 0;
@@ -106,11 +110,13 @@ class Invoice
             return new Invoice($invoiceId, $orderId);
         }
 
-        $query = "INSERT INTO invoice (invoice_number, order_id, creation_date, performance_date, amount) VALUES (0, :orderId, :creationDate, :performanceDate, :amount)";
+        /* neue Rechnungen: statt eines konkreten Tages der Hinweis, dass das Leistungsdatum dem Rechnungsdatum entspricht */
+        $query = "INSERT INTO invoice (invoice_number, order_id, creation_date, performance_date, performance_date_type, amount) VALUES (0, :orderId, :creationDate, :performanceDate, :performanceDateType, :amount)";
         $invoiceId = DBAccess::insertQuery($query, [
             "orderId" => $orderId,
             "creationDate" => date("Y-m-d"),
             "performanceDate" => date("Y-m-d"),
+            "performanceDateType" => "invoice_date",
             "amount" => 0,
         ]);
 
@@ -351,9 +357,11 @@ class Invoice
          * damit der Eintrag nicht versehentlich als eigenständiger Text persistiert werden kann.
          */
         if ($this->showPerformanceDate) {
-            $text = $this->performanceDateType === "week"
-                ? "Leistungszeitraum KW " . $this->getPerformanceDateUnformatted()->format("W") . "/" . $this->getPerformanceDateUnformatted()->format("o")
-                : "Leistungsdatum " . $this->getPerformanceDateUnformatted()->format("d.m.Y");
+            $text = match ($this->performanceDateType) {
+                "week" => "Leistungszeitraum KW " . $this->getPerformanceDateUnformatted()->format("W") . "/" . $this->getPerformanceDateUnformatted()->format("o"),
+                "invoice_date" => self::PERFORMANCE_DATE_INVOICE_DATE_TEXT,
+                default => "Leistungsdatum " . $this->getPerformanceDateUnformatted()->format("d.m.Y"),
+            };
 
             $data[] = [
                 "id" => -1,
@@ -466,9 +474,22 @@ class Invoice
     {
         $invoiceId = (int) Tools::get("invoiceId");
         self::assertEditable($invoiceId);
-        $type = Tools::get("type") === "week" ? "week" : "date";
-        $value = Tools::get("date");
+        $type = in_array(Tools::get("type"), self::PERFORMANCE_DATE_TYPES, true) ? Tools::get("type") : "date";
 
+        /* beim Hinweis „entspricht dem Rechnungsdatum“ bleibt das gespeicherte Datum unverändert */
+        if ($type === "invoice_date") {
+            DBAccess::updateQuery("UPDATE invoice SET performance_date_type = :type WHERE id = :invoiceId", [
+                "type" => $type,
+                "invoiceId" => $invoiceId,
+            ]);
+
+            JSONResponseHandler::sendResponse([
+                "status" => "success",
+            ]);
+            return;
+        }
+
+        $value = Tools::get("date");
         $date = $type === "week" ? self::mondayOfIsoWeek($value) : $value;
 
         $query = "UPDATE invoice SET performance_date = :date, performance_date_type = :type WHERE id = :invoiceId";

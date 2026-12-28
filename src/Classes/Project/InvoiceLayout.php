@@ -117,9 +117,39 @@ class InvoiceLayout
             return;
         }
 
+        /*
+         * erst vollständig prüfen, dann schreiben: früher wurde bis zum ersten ungültigen Eintrag
+         * gespeichert und dann abgebrochen, die Reihenfolge war danach nur teilweise übernommen.
+         * Das Leistungsdatum (id < 0) steht ohnehin immer am Ende und wird nicht gespeichert.
+         */
+        if (!is_array($positions)) {
+            JSONResponseHandler::sendErrorResponse(400, "Malformed data");
+            return;
+        }
+
+        $valid = [];
+        foreach ($positions as $entry) {
+            if (!is_array($entry) || !isset($entry["id"], $entry["type"], $entry["position"])
+                || !in_array($entry["type"], ["item", "text", "vehicle"], true)
+                || !is_numeric($entry["id"]) || !is_numeric($entry["position"])) {
+                JSONResponseHandler::sendErrorResponse(400, "Malformed data");
+                return;
+            }
+
+            if ((int) $entry["id"] < 0) {
+                continue;
+            }
+
+            $valid[] = [
+                "id" => (int) $entry["id"],
+                "type" => $entry["type"],
+                "position" => (int) $entry["position"],
+            ];
+        }
+
         $invoiceLayout = new InvoiceLayout($invoice);
 
-        $status = $invoiceLayout->writeItemsOrder($positions);
+        $status = $invoiceLayout->writeItemsOrder($valid);
 
         if ($status) {
             JSONResponseHandler::returnOK();
