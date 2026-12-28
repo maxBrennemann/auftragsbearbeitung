@@ -21,6 +21,8 @@ class Mailer
     private function configure(): void
     {
         $this->mail->isSMTP();
+        /* PHPMailer defaults to ISO-8859-1, our templates and document titles are UTF-8 */
+        $this->mail->CharSet = PHPMailer::CHARSET_UTF8;
         $this->mail->Host = (string) Settings::get("mail.host");
         $this->mail->SMTPAuth = true;
         $this->mail->Username = (string) Settings::get("mail.username");
