@@ -74,7 +74,8 @@ class PaymentReminderPDF extends TransactionPDF
         $fee = $this->getReminderFee();
         $total = $grossAmount - $creditedGross + $fee;
 
-        /* the original due date has already passed, the reminder sets a new deadline counted from today */
+        /* the original due date has already passed, the dunning levels set a new deadline counted from today;
+         * the first level (Zahlungserinnerung) deliberately names no deadline */
         $dueDate = (new \DateTime())->modify("+" . $this->getReminderDays() . " days");
 
         $this->setXY(20, 118);
@@ -106,7 +107,7 @@ class PaymentReminderPDF extends TransactionPDF
     private function getBodyText(string $dueDate): string
     {
         return match ($this->level) {
-            1 => "Sehr geehrte Damen und Herren,\n\nfür die oben genannte Rechnung konnten wir bislang keinen Zahlungseingang feststellen. Möglicherweise haben Sie die Zahlung bereits veranlasst - in diesem Fall betrachten Sie dieses Schreiben bitte als gegenstandslos. Andernfalls bitten wir Sie, den offenen Betrag bis zum $dueDate zu begleichen.",
+            1 => "Sehr geehrte Damen und Herren,\n\nfür die oben genannte Rechnung konnten wir bislang keinen Zahlungseingang feststellen. Möglicherweise haben Sie die Zahlung bereits veranlasst - in diesem Fall betrachten Sie dieses Schreiben bitte als gegenstandslos. Andernfalls bitten wir Sie, den offenen Betrag zeitnah zu begleichen.",
             2 => "Sehr geehrte Damen und Herren,\n\ntrotz unserer Zahlungserinnerung konnten wir bislang keinen Zahlungseingang für die oben genannte Rechnung feststellen. Wir bitten Sie, den offenen Betrag inklusive Mahngebühr umgehend, spätestens bis zum $dueDate, zu begleichen.",
             default => "Sehr geehrte Damen und Herren,\n\nauch nach unserer ersten Mahnung konnten wir keinen Zahlungseingang für die oben genannte Rechnung feststellen. Wir fordern Sie hiermit letztmalig auf, den offenen Betrag inklusive Mahngebühr bis zum $dueDate zu begleichen. Andernfalls sehen wir uns gezwungen, weitere Schritte einzuleiten.",
         };
