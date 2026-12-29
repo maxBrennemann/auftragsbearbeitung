@@ -6,6 +6,34 @@
  * Texte dürfen einfaches HTML enthalten (z. B. <code>), die Navigation wird automatisch erzeugt.
  */
 $changelog = [
+	"1.4.0" => [
+		["Angebote", [
+			"Angebotsseite neu aufgebaut: Status und Verlauf oben, große Summenübersicht",
+			"Neue Felder für Leistungsdatum und Anfrage-/Bestellnummer des Kunden",
+			"Angebotsdatum und Gültigkeit werden gespeichert und im PDF ausgegeben",
+			"Übersichtlichere Angebotsliste",
+			"Im Auftrag wird das verknüpfte Angebot angezeigt",
+		]],
+		["Rechnungen", [
+			"Leistungsdatum kann als Hinweis \"entspricht dem Rechnungsdatum\" angegeben werden (Standard für neue Rechnungen)",
+			"Reihenfolge der Rechnungsposten lässt sich wieder speichern",
+		]],
+		["Mahnwesen und E-Mail", [
+			"Senden-Button bei offenen Rechnungen besser sichtbar, mit Anzeige der nächsten Stufe",
+			"Zahlungserinnerung ohne Zahlungsziel",
+			"PDF-Dateinamen und Anhänge enden immer auf .pdf",
+			"Umlaute in E-Mails werden korrekt dargestellt",
+		]],
+		["Sicherheit", [
+			"Anmeldung wird nach mehreren Fehlversuchen vorübergehend gesperrt",
+			"Sitzungs-Cookie abgesichert, fremde Seitenaufrufe auf die API werden blockiert",
+		]],
+		["Fehlerbehebungen", [
+			"Externe Zahlungsmeldungen markieren die richtige Rechnung als bezahlt",
+			"Gewählter Ansprechpartner wird im Auftrag angezeigt",
+			"Statusmeldungen erscheinen auch ohne HTTPS",
+		]],
+	],
 	"1.3.0" => [
 		["Angebote grundlegend überarbeitet", [
 			"Neue Angebotsverwaltung mit Angebotsnummer, Gültigkeit und Status",

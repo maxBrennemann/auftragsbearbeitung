@@ -21,6 +21,8 @@ class Mailer
     private function configure(): void
     {
         $this->mail->isSMTP();
+        /* PHPMailer defaults to ISO-8859-1, our templates and document titles are UTF-8 */
+        $this->mail->CharSet = PHPMailer::CHARSET_UTF8;
         $this->mail->Host = (string) Settings::get("mail.host");
         $this->mail->SMTPAuth = true;
         $this->mail->Username = (string) Settings::get("mail.username");
@@ -48,7 +50,7 @@ class Mailer
 
             $this->mail->addEmbeddedImage(CompanyProfile::getLogo(), 'logo');
             foreach ($attachments ?? [] as $path => $name) {
-                $this->mail->addAttachment($path, $name);
+                $this->mail->addAttachment($path, self::withFileExtension($name, $path));
             }
             
             $this->mail->Subject = $subject;
@@ -61,5 +63,19 @@ class Mailer
             Protocol::write("Mail error: {$e->getMessage()}");
             return false;
         }
+    }
+
+    /**
+     * Die Anhangsnamen sind Dokumenttitel ("Rechnung 123 für ..."); ohne Endung öffnen viele
+     * Mailprogramme den Anhang nicht als PDF. Die Endung wird daher von der Datei übernommen.
+     */
+    private static function withFileExtension(string $name, string $path): string
+    {
+        $extension = pathinfo($path, PATHINFO_EXTENSION);
+        if ($extension === "" || str_ends_with(strtolower($name), "." . strtolower($extension))) {
+            return $name;
+        }
+
+        return $name . "." . $extension;
     }
 }

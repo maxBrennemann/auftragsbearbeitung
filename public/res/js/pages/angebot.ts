@@ -5,7 +5,7 @@ import { Check, Trash2 } from "lucide";
 
 import { DragSortManager } from "../classes/DragSortManager";
 import { notifyFailure } from "../classes/feedback";
-import { bindToggles, createPopup, closePopupFor } from "../classes/helpers";
+import { createPopup, closePopupFor } from "../classes/helpers";
 import { iconHtml } from "../classes/icon";
 import { getItemsTable, initInvoiceItems } from "../classes/invoiceItems";
 import { FunctionMap } from "../types/types";
@@ -20,7 +20,16 @@ const init = () => {
     addBindings(functionNames);
 
     /* Posten angelegt, geändert, gelöscht oder umsortiert */
-    document.addEventListener("itemsChanged", () => getPDF());
+    document.addEventListener("itemsChanged", () => {
+        getPDF();
+        getSummary();
+    });
+
+    /* /angebot?id=<Angebot> öffnet ein Angebot direkt, z. B. über den Link im Auftrag */
+    const offerId = Number(new URL(window.location.href).searchParams.get("id"));
+    if (offerId > 0) {
+        loadOffer(offerId);
+    }
 }
 
 const showOffer = (content: string, offerId: number, customerId: number) => {
@@ -34,9 +43,6 @@ const showOffer = (content: string, offerId: number, customerId: number) => {
     getItemsTable("auftragsPostenTable", offerId, "offer");
     initInvoiceItems(offerId, "offer");
     getPDF();
-
-    // Auf-/Zuklappen im nachgeladenen Template binden (js-classes erfasst data-toggle nur beim Start)
-    bindToggles(document.getElementById("insTemp") as HTMLElement);
 
     // Ausgewählte Texte bringt offerView.php bereits als aria-pressed="true" mit.
     // Textkarten sind role="button": auch per Tastatur (Enter/Leertaste) umschaltbar
@@ -60,8 +66,19 @@ functionNames.click_newOffer = () => {
     ajax.get(`/api/v1/order-items/offer/template/${customerId}`).then((r: any) => {
         const url = new URL(window.location.href);
         url.searchParams.set("kdnr", customerId);
+        url.searchParams.set("id", String(r.data.offerId));
         window.history.pushState({}, '', url);
 
+        showOffer(r.data.content, r.data.offerId, r.data.customerId);
+    });
+}
+
+const loadOffer = (offerId: number) => {
+    ajax.get(`/api/v1/order-items/offer/${offerId}/edit`).then((r: any) => {
+        if (!r.data?.content) {
+            notifyFailure(r, "Das Angebot konnte nicht geladen werden.");
+            return;
+        }
         showOffer(r.data.content, r.data.offerId, r.data.customerId);
     });
 }
@@ -70,8 +87,26 @@ functionNames.click_loadOffer = (e: CustomEvent) => {
     const target = (e.currentTarget as HTMLElement)!;
     const offerId = Number(target.dataset.id);
 
-    ajax.get(`/api/v1/order-items/offer/${offerId}/edit`).then((r: any) => {
-        showOffer(r.data.content, r.data.offerId, r.data.customerId);
+    const url = new URL(window.location.href);
+    url.searchParams.set("id", String(offerId));
+    window.history.pushState({}, '', url);
+
+    loadOffer(offerId);
+}
+
+/* Angebotsdatum, Gültig bis, Leistungsdatum, Referenz des Kunden */
+functionNames.write_setOfferData = (e: Event) => {
+    const target = e.currentTarget as HTMLInputElement;
+    ajax.put(`/api/v1/order/offer/${currentOfferId}/data`, {
+        "field": target.dataset.field,
+        "value": target.value,
+    }).then((r: any) => {
+        if (r.data?.message !== "OK") {
+            notifyFailure(r, "Die Angabe konnte nicht gespeichert werden.");
+            return;
+        }
+        notification("", "success");
+        getPDF();
     });
 }
 
@@ -195,6 +230,7 @@ functionNames.click_addGroup = () => {
         addBindings(functionNames);
         notification("", "success");
         getPDF();
+        getSummary();
     });
 }
 
@@ -209,6 +245,7 @@ functionNames.write_renameGroup = (e: Event) => {
         }
         notification("", "success");
         getPDF();
+        getSummary();
     });
 }
 
@@ -226,6 +263,7 @@ functionNames.click_deleteGroup = (e: Event) => {
         target.closest(".offerGroupList > div")?.remove();
         notification("", "success");
         getPDF();
+        getSummary();
     });
 }
 
@@ -484,6 +522,7 @@ const saveOrder = (div: HTMLDivElement) => {
         notification("", "success");
         getItemsTable("auftragsPostenTable", currentOfferId, "offer");
         getPDF();
+        getSummary();
     });
 }
 
@@ -571,11 +610,29 @@ functionNames.click_deleteOffer = () => {
     });
 }
 
+/* lädt die Vorschau neu; der Zeitstempel verhindert, dass der Browser ein zwischengespeichertes PDF zeigt */
 const getPDF = () => {
-    const iframe = document.getElementById("offerPDFPreview") as HTMLIFrameElement;
-    const src = iframe.src;
-    iframe.src = "";
-    iframe.src = src;
+    const iframe = document.getElementById("offerPDFPreview") as HTMLIFrameElement | null;
+    if (iframe === null) {
+        return;
+    }
+
+    const url = new URL(iframe.src, window.location.origin);
+    url.searchParams.set("t", String(Date.now()));
+    iframe.src = url.href;
+}
+
+/* Summenübersicht unter den Posten */
+const getSummary = async () => {
+    const container = document.getElementById("offerSummary");
+    if (container === null || currentOfferId === 0) {
+        return;
+    }
+
+    const r: any = await ajax.get(`/api/v1/order/offer/${currentOfferId}/summary`);
+    if (r.data?.template !== undefined) {
+        container.innerHTML = r.data.template;
+    }
 }
 
 if (document.readyState !== 'loading' ) {

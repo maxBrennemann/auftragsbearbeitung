@@ -72,6 +72,12 @@ export class DragSortManager {
         const target = e.currentTarget as HTMLElement;
         this.currentDraggedElement = target;
         target.classList.add("opacity-50");
+
+        /* Firefox startet das Ziehen nur, wenn im dragstart Daten gesetzt werden */
+        if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", "");
+        }
     }
 
     private handleDragOver(e: DragEvent) {

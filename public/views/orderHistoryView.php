@@ -7,8 +7,11 @@
 */
 
 /** @var array<int, array<string, string>> $historyElement */
+/** @var int|null $limit Anzahl sichtbarer Einträge */
+/** @var bool|null $compact kleinere Darstellung, z. B. in der Seitenspalte des Angebots */
 
-$limit = 8;
+$limit = $limit ?? 8;
+$compact = $compact ?? false;
 
 $verbs = [
     "added" => "hinzugefügt",
@@ -24,7 +27,9 @@ $verbs = [
     "expired" => "abgelaufen",
 ];
 
-$renderEntry = function (array $history) use ($verbs): string {
+$textSize = $compact ? "text-xs" : "text-sm";
+
+$renderEntry = function (array $history) use ($verbs, $compact, $textSize): string {
     $state = (string) ($history["state"] ?? "");
     $verb = $verbs[$state] ?? $state;
     $date = date("d.m.Y, H:i", (int) strtotime((string) $history["insertstamp"]));
@@ -40,13 +45,13 @@ $renderEntry = function (array $history) use ($verbs): string {
     };
 
     ob_start(); ?>
-    <li class="relative pl-5 pb-3 last:pb-0">
-        <span class="absolute -left-[5.5px] top-1.5 size-2.5 rounded-full ring-2 ring-white <?= $dotColor ?>" aria-hidden="true"></span>
-        <div class="text-sm">
+    <li class="relative pl-5 <?= $compact ? "pb-2" : "pb-3" ?> last:pb-0">
+        <span class="absolute -left-[5.5px] <?= $compact ? "top-1" : "top-1.5" ?> size-2.5 rounded-full ring-2 ring-white <?= $dotColor ?>" aria-hidden="true"></span>
+        <div class="<?= $textSize ?>">
             <span class="font-semibold"><?= $name ?></span> <?= htmlspecialchars($verb) ?>
         </div>
         <?php if ($description !== "") : ?>
-            <div class="text-sm break-words line-clamp-3" title="<?= htmlspecialchars($description) ?>"><?= htmlspecialchars($description) ?></div>
+            <div class="<?= $textSize ?> break-words <?= $compact ? "line-clamp-2" : "line-clamp-3" ?>" title="<?= htmlspecialchars($description) ?>"><?= htmlspecialchars($description) ?></div>
         <?php endif; ?>
         <div class="text-xs text-text-muted tabular-nums">
             <time datetime="<?= $isoDate ?>"><?= $date ?></time><?= $user !== "" ? " · " . $user : "" ?>
@@ -61,7 +66,7 @@ $older = array_slice($historyElement, $limit);
 ?>
 
 <?php if (count($historyElement) === 0) : ?>
-    <p class="text-sm text-text-muted">Noch keine Einträge.</p>
+    <p class="<?= $textSize ?> text-text-muted">Noch keine Einträge.</p>
 <?php else : ?>
     <ol class="relative ml-1 border-l border-line-soft">
         <?php foreach ($visible as $history) : ?>

@@ -2,9 +2,11 @@ import { format } from "date-fns";
 import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings";
 import { notification } from "js-classes/notifications";
+import { FileText, Send } from "lucide";
 
 import { notifyFailure } from "../classes/feedback";
 import { loader } from "../classes/helpers";
+import { icon } from "../classes/icon";
 import { addRow, createHeader, createSumRow, createTable } from "../classes/table";
 import { FunctionMap } from "../types/types";
 
@@ -109,6 +111,7 @@ const createInvoiceTable = async () => {
     });
 
     createSumRow(data, table, columnConfig, columns);
+    pinActionsColumn(table);
 
     table.addEventListener("rowCheck", async (event: any) => {
         const data = event.detail;
@@ -127,28 +130,40 @@ const createInvoiceTable = async () => {
     });
 }
 
+/* Bezeichnung wie im PDF (PaymentReminderPDF::getLevelTitle), höchstens Stufe 3 */
+const reminderLabel = (lastLevel: number): string => {
+    const next = Math.min(lastLevel + 1, 3);
+    return next === 1 ? "Zahlungserinnerung" : next === 2 ? "1. Mahnung" : "2. Mahnung";
+}
+
+/* Die Tabelle ist breiter als der Container, die Aktionsspalte bleibt deshalb rechts angeheftet sichtbar */
+const pinActionsColumn = (table: HTMLTableElement) => {
+    table.querySelector("thead tr")?.lastElementChild?.classList.add("sticky", "right-0", "border-l", "border-line-soft");
+}
+
 const addReminderActions = (row: any, table: HTMLTableElement) => {
     const tbody = table.querySelector("tbody") as HTMLTableSectionElement;
     const tr = tbody.lastElementChild as HTMLTableRowElement;
     const actionsCell = tr.lastElementChild as HTMLTableCellElement;
     const invoiceId = row.Rechnungsnummer;
     const orderId = row.Nummer;
-    actionsCell.classList.add("whitespace-nowrap");
+    const label = reminderLabel(parseInt(row.reminder_level ?? "0") || 0);
+    actionsCell.classList.add("whitespace-nowrap", "sticky", "right-0", "bg-sheet", "border-l", "border-line-soft");
 
     const previewLink = document.createElement("a");
     previewLink.href = `/api/v1/invoice/${invoiceId}/reminder/pdf?orderId=${orderId}`;
     previewLink.target = "_blank";
-    previewLink.title = "Mahnung-Vorschau anzeigen";
-    previewLink.textContent = "Vorschau";
+    previewLink.title = `${label} als PDF ansehen`;
     previewLink.className = "btn-secondary btn-sm ml-1";
+    previewLink.append(icon(FileText), "Vorschau");
     actionsCell.appendChild(previewLink);
 
     const sendBtn = document.createElement("button");
-    sendBtn.title = "Mahnung an den Kunden senden";
-    sendBtn.textContent = "Mahnung senden";
-    sendBtn.className = "btn-secondary btn-sm ml-1";
+    sendBtn.title = `${label} per E-Mail an den Kunden senden`;
+    sendBtn.className = "btn-primary btn-sm ml-1";
+    sendBtn.append(icon(Send), `${label} senden`);
     sendBtn.addEventListener("click", async () => {
-        if (!confirm(`Soll dem Kunden eine Mahnung zu Rechnung ${row.invoice_number ?? invoiceId} per E-Mail zugestellt werden?`)) {
+        if (!confirm(`Soll dem Kunden die ${label} zu Rechnung ${row.invoice_number ?? invoiceId} per E-Mail zugestellt werden?`)) {
             return;
         }
 
@@ -161,7 +176,7 @@ const addReminderActions = (row: any, table: HTMLTableElement) => {
             notification("", "success");
             createInvoiceTable();
         } else {
-            notifyFailure(response, "Die Mahnung konnte nicht versendet werden.");
+            notifyFailure(response, `Die ${label} konnte nicht versendet werden.`);
         }
     });
     actionsCell.appendChild(sendBtn);
