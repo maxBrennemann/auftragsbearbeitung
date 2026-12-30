@@ -15,7 +15,6 @@ const removedAltNames: number[] = [];
 const config = {
     invoiceId: 0,
     orderId: 0,
-    positions: {},
 }
 
 function init() {
@@ -201,8 +200,11 @@ functionNames.write_serviceDateWeek = (e: Event) => {
     writePerformanceDate(element.value, "week");
 }
 
-const writePerformanceDate = (value: string, type: "date" | "week") => {
-    if (!value) {
+type PerformanceDateType = "date" | "week" | "invoice_date";
+
+/* bei "invoice_date" (Hinweis „entspricht dem Rechnungsdatum“) wird kein Datum mitgeschickt */
+const writePerformanceDate = (value: string, type: PerformanceDateType) => {
+    if (!value && type !== "invoice_date") {
         return;
     }
 
@@ -237,15 +239,22 @@ functionNames.write_togglePerformanceDateVisibility = (e: Event) => {
 
 functionNames.write_selectPerformanceDateType = (e: Event) => {
     const element = e.target as HTMLSelectElement;
-    const type = element.value as "date" | "week";
+    const type = element.value as PerformanceDateType;
 
     const dateInput = document.getElementById("performanceDateInput") as HTMLInputElement;
     const weekInput = document.getElementById("performanceWeekInput") as HTMLInputElement;
+    const invoiceDateHint = document.getElementById("performanceDateInvoiceDateHint");
 
-    dateInput.classList.toggle("hidden", type === "week");
-    weekInput.classList.toggle("hidden", type === "date");
+    dateInput.classList.toggle("hidden", type !== "date");
+    weekInput.classList.toggle("hidden", type !== "week");
+    invoiceDateHint?.classList.toggle("hidden", type !== "invoice_date");
 
-    writePerformanceDate(type === "week" ? weekInput.value : dateInput.value, type);
+    const values: Record<PerformanceDateType, string> = {
+        date: dateInput.value,
+        week: weekInput.value,
+        invoice_date: "",
+    };
+    writePerformanceDate(values[type], type);
 }
 
 /*
@@ -373,7 +382,7 @@ functionNames.click_changeItemsOrder = async () => {
     saveBtn.innerHTML = "Übernehmen";
 
     saveBtn.addEventListener("click", () => {
-        saveOrder();
+        saveOrder(div);
         closePopupFor(btnContainer);
     });
     btnContainer.appendChild(saveBtn);
@@ -382,28 +391,42 @@ functionNames.click_changeItemsOrder = async () => {
     addBindings(functionNames);
 }
 
+/*
+ * Nur die direkten Zeilen sind sortierbar: mit itemSelector "div" wurden früher auch die inneren
+ * Divs jeder Zeile erfasst, dadurch gingen Leereinträge an den Server, der die Reihenfolge mit
+ * „Malformed data“ ablehnte.
+ */
 const manageItemsOrder = (div: HTMLDivElement) => {
     const group = div.querySelector(".invoiceItemsGroup") as HTMLElement;
-    const sorter = new DragSortManager(group, {
-        itemSelector: "div",
+    new DragSortManager(group, {
+        itemSelector: ":scope > div",
         dataFields: ["type"],
-        onOrderChange: (positions, groupEl) => {
-            config.positions = positions;
-            let count = 1;
-            const elements = div.querySelectorAll<HTMLInputElement>(".invoiceItemsGroup div input");
-            elements.forEach(el => {
-                el.value = count.toString();
-                count++;
+        onOrderChange: () => {
+            group.querySelectorAll<HTMLInputElement>(":scope > div input").forEach((el, index) => {
+                el.value = (index + 1).toString();
             });
-        }
+        },
     });
 }
 
-const saveOrder = () => {
+/* die Reihenfolge wird beim Speichern aus dem Dialog gelesen, auch wenn nichts verschoben wurde */
+const saveOrder = (div: HTMLDivElement) => {
+    const rows = div.querySelectorAll<HTMLElement>(".invoiceItemsGroup > div");
+    const positions = Array.from(rows).map((row, index) => ({
+        id: Number(row.dataset.id),
+        type: row.dataset.type,
+        position: index + 1,
+    }));
+
     ajax.put(`/api/v1/invoice/${config.invoiceId}/positions`, {
-        "positions": JSON.stringify(config.positions),
+        "positions": JSON.stringify(positions),
         "orderId": config.orderId,
-    }).then(() => {
+    }).then((r: any) => {
+        if (!r.success) {
+            notifyFailure(r, "Die Reihenfolge konnte nicht gespeichert werden.");
+            return;
+        }
+        notification("", "success");
         getPDF();
     });
 }

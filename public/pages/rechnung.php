@@ -166,10 +166,12 @@ $pdfPreview = function (string $meta = "") use ($invoiceId, $orderId): string {
 						<select id="performanceDateType" class="input-primary w-full" data-write="true" data-fun="selectPerformanceDateType">
 							<option value="date" <?= $invoice->getPerformanceDateType() == "date" ? "selected" : "" ?>>Datum</option>
 							<option value="week" <?= $invoice->getPerformanceDateType() == "week" ? "selected" : "" ?>>Kalenderwoche</option>
+							<option value="invoice_date" <?= $invoice->getPerformanceDateType() == "invoice_date" ? "selected" : "" ?>>Rechnungsdatum</option>
 						</select>
-						<input type="date" id="performanceDateInput" data-write="true" data-fun="serviceDate" class="input-primary w-full min-w-0 <?= $invoice->getPerformanceDateType() == "week" ? "hidden" : "" ?>" value="<?= $invoice->getPerformanceDate() ?>" aria-label="Leistungsdatum">
-						<input type="week" id="performanceWeekInput" data-write="true" data-fun="serviceDateWeek" class="input-primary w-full min-w-0 <?= $invoice->getPerformanceDateType() == "date" ? "hidden" : "" ?>" value="<?= $invoice->getPerformanceDateWeekValue() ?>" aria-label="Leistungswoche">
+						<input type="date" id="performanceDateInput" data-write="true" data-fun="serviceDate" class="input-primary w-full min-w-0 <?= $invoice->getPerformanceDateType() != "date" ? "hidden" : "" ?>" value="<?= $invoice->getPerformanceDate() ?>" aria-label="Leistungsdatum">
+						<input type="week" id="performanceWeekInput" data-write="true" data-fun="serviceDateWeek" class="input-primary w-full min-w-0 <?= $invoice->getPerformanceDateType() != "week" ? "hidden" : "" ?>" value="<?= $invoice->getPerformanceDateWeekValue() ?>" aria-label="Leistungswoche">
 					</div>
+					<p id="performanceDateInvoiceDateHint" class="field-hint <?= $invoice->getPerformanceDateType() != "invoice_date" ? "hidden" : "" ?>">Auf der Rechnung steht: „<?= Invoice::PERFORMANCE_DATE_INVOICE_DATE_TEXT ?>“</p>
 					<label class="field-hint inline-flex items-start gap-1.5">
 						<input type="checkbox" class="mt-0.5" id="showPerformanceDate" data-write="true" data-fun="togglePerformanceDateVisibility" <?= $invoice->getShowPerformanceDate() ? "checked" : "" ?>>
 						Auf der Rechnung anzeigen (immer als letzter Punkt)

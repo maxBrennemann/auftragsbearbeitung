@@ -33,19 +33,48 @@ $openOffers = Angebot::getOpenOffers();
 			<table class="w-full">
 				<thead>
 					<tr>
-						<th>Nr.</th>
-						<th>Datum</th>
+						<th>Angebot</th>
 						<th>Kunde</th>
-						<th>Name</th>
+						<th>Referenz des Kunden</th>
+						<th>Datum</th>
+						<th>Gültig bis</th>
+						<th class="text-right">Posten</th>
 					</tr>
 				</thead>
 				<tbody id="angebotList">
 					<?php foreach ($openOffers as $offer): ?>
-						<tr class="cursor-pointer" data-binding="true" data-fun="loadOffer" data-id="<?= $offer['id'] ?>" title="Angebot öffnen">
-							<td class="font-semibold text-ink"><?= $offer['id'] ?></td>
-							<td><?= $offer['creation_date'] ?></td>
-							<td><?= $offer['customer_id'] ?></td>
-							<td><?= $offer['name'] ?></td>
+						<?php
+						$validUntil = $offer["valid_until"] !== null ? strtotime($offer["valid_until"]) : false;
+						$isExpired = $validUntil !== false && $validUntil < strtotime("today");
+						$customerName = trim((string) $offer["name"]);
+						?>
+						<tr class="cursor-pointer" data-binding="true" data-fun="loadOffer" data-id="<?= $offer["id"] ?>" title="Angebot öffnen">
+							<td>
+								<?php if ((int) $offer["offer_number"] > 0): ?>
+									<span class="font-semibold text-ink">Nr. <?= $offer["offer_number"] ?></span>
+								<?php else: ?>
+									<span class="stamp stamp-muted">Entwurf</span>
+								<?php endif; ?>
+								<span class="block text-xs text-text-muted">#<?= $offer["id"] ?></span>
+							</td>
+							<td>
+								<span class="font-semibold"><?= htmlspecialchars($offer["company"] ?: $customerName) ?></span>
+								<span class="block text-xs text-text-muted">
+									<?= $offer["company"] !== "" && $customerName !== "" ? htmlspecialchars($customerName) . " · " : "" ?>Kd.-Nr. <?= $offer["customer_id"] ?>
+								</span>
+							</td>
+							<td><?= htmlspecialchars((string) ($offer["customer_reference"] ?? "")) ?: '<span class="text-text-muted">–</span>' ?></td>
+							<td class="tabular-nums"><?= $offer["creation_date"] !== null ? date("d.m.Y", (int) strtotime($offer["creation_date"])) : "–" ?></td>
+							<td class="tabular-nums">
+								<?php if ($validUntil === false): ?>
+									<span class="text-text-muted">–</span>
+								<?php elseif ($isExpired): ?>
+									<span class="stamp stamp-warn" title="Gültigkeit abgelaufen"><?= date("d.m.Y", $validUntil) ?></span>
+								<?php else: ?>
+									<?= date("d.m.Y", $validUntil) ?>
+								<?php endif; ?>
+							</td>
+							<td class="text-right tabular-nums"><?= (int) $offer["item_count"] ?></td>
 						</tr>
 					<?php endforeach; ?>
 				</tbody>

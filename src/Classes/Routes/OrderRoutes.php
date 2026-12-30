@@ -11,6 +11,7 @@ class OrderRoutes extends Routes
      * @uses \Src\Classes\Project\Auftrag::getColors()
      * @uses \Src\Classes\Project\Step::getSteps()
      * @uses \Src\Classes\Project\Angebot::getPDF()
+     * @uses \Src\Classes\Project\Angebot::getSummary()
      * @uses \Src\Classes\Project\DeliveryNote::getPDF()
      * @uses \Src\Classes\Project\OrderConfirmation::getPDF()
      */
@@ -19,6 +20,7 @@ class OrderRoutes extends Routes
         "/order/{id}/colors" => [\Src\Classes\Project\Auftrag::class, "getColors"],
         "/order/{id}/steps" => [\Src\Classes\Project\Step::class, "getSteps"],
         "/order/offer/{offerId}/pdf" => [\Src\Classes\Project\Angebot::class, "getPDF"],
+        "/order/offer/{offerId}/summary" => [\Src\Classes\Project\Angebot::class, "getSummary"],
         "/order/{id}/delivery-note/pdf" => [\Src\Classes\Project\DeliveryNote::class, "getPDF"],
         "/order/{id}/confirmation/pdf" => [\Src\Classes\Project\OrderConfirmation::class, "getPDF"],
     ];
@@ -75,6 +77,7 @@ class OrderRoutes extends Routes
      * @uses \Src\Classes\Project\Fahrzeug::updateLicensePlate()
      * @uses \Src\Classes\Project\Angebot::completeOffer()
      * @uses \Src\Classes\Project\Angebot::rejectOffer()
+     * @uses \Src\Classes\Project\Angebot::setData()
      * @uses \Src\Classes\Project\Angebot::toggleText()
      * @uses \Src\Classes\Project\Angebot::editText()
      * @uses \Src\Classes\Project\OfferLayout::updateItemsOrder()
@@ -94,6 +97,7 @@ class OrderRoutes extends Routes
 
         "/order/offer/{offerId}/complete" => [\Src\Classes\Project\Angebot::class, "completeOffer"],
         "/order/offer/{offerId}/reject" => [\Src\Classes\Project\Angebot::class, "rejectOffer"],
+        "/order/offer/{offerId}/data" => [\Src\Classes\Project\Angebot::class, "setData"],
         "/order/offer/{offerId}/text" => [\Src\Classes\Project\Angebot::class, "toggleText"],
         "/order/offer/{offerId}/text/{textId}" => [\Src\Classes\Project\Angebot::class, "editText"],
         "/order/offer/{offerId}/positions" => [\Src\Classes\Project\OfferLayout::class, "updateItemsOrder"],

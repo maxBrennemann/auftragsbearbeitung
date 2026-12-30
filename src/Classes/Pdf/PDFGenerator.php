@@ -37,7 +37,12 @@ class PDFGenerator extends TCPDF
     public function generateOutput(?string $title = null): void
     {
         if ($title == null) {
-            $title = $this->fileName . ".pdf";
+            $title = $this->fileName;
+        }
+
+        /* the title becomes the file name when the PDF is saved from the browser viewer */
+        if (!str_ends_with(strtolower($title), ".pdf")) {
+            $title .= ".pdf";
         }
 
         $this->withPdfSafeErrorHandling(function () use ($title) {

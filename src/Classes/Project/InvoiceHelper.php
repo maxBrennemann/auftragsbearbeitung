@@ -78,7 +78,8 @@ class InvoiceHelper
                     FROM invoice_reminder r
                     WHERE r.invoice_id = invoice.id
                     ORDER BY r.level DESC, r.sent_date DESC
-                    LIMIT 1), '') AS Mahnstufe
+                    LIMIT 1), '') AS Mahnstufe,
+                (SELECT COALESCE(MAX(r.level), 0) FROM invoice_reminder r WHERE r.invoice_id = invoice.id) AS reminder_level
 			FROM auftrag, kunde, invoice
 			WHERE auftrag.Kundennummer = kunde.Kundennummer 
 				AND Rechnungsnummer != 0
@@ -128,17 +129,12 @@ class InvoiceHelper
         $day = date("Y-m-d");
         $dayGerman = date("d.m.Y");
 
-        /* 1. exact single-invoice match on the primary id */
-        if (self::exactMatch($invoiceId, $amount)) {
-            self::markInvoicesPaid([$invoiceId], $day, $dayGerman);
-            return;
-        }
-
-        /* 2. exact single-invoice match on one of the alternative ids
+        /* 1. exact single-invoice match on the primary id, 2. then on one of the alternative ids
          * (the payment reference might list the "other" id first) */
-        foreach ($otherIds as $id) {
-            if (self::exactMatch($id, $amount)) {
-                self::markInvoicesPaid([$id], $day, $dayGerman);
+        foreach (array_merge([$invoiceId], $otherIds) as $id) {
+            $invoice = self::exactMatch($id, $amount);
+            if ($invoice !== null) {
+                self::markInvoicesPaid([$invoice], $day, $dayGerman);
                 return;
             }
         }
@@ -151,43 +147,52 @@ class InvoiceHelper
         if (count($openInvoices) > 1) {
             $sum = array_sum(array_map(fn ($row) => (float) $row["amount"], $openInvoices));
             if (abs($sum - $amount) < self::AMOUNT_TOLERANCE) {
-                $ids = array_map(fn ($row) => (int) $row["invoice_number"], $openInvoices);
-                self::markInvoicesPaid($ids, $day, $dayGerman);
+                self::markInvoicesPaid($openInvoices, $day, $dayGerman);
                 return;
             }
         }
 
         /* 4. last resort: match by id only (amount unverified), needs manual review */
         foreach ($otherIds as $id) {
-            if (self::matchId($id, $amount)) {
-                self::markInvoicesPaid([$id], $day, $dayGerman, true);
+            $matches = self::openInvoicesByIds([$id]);
+            if (count($matches) === 1) {
+                self::markInvoicesPaid($matches, $day, $dayGerman, true);
                 return;
             }
         }
     }
 
     /**
-     * @param array<int, int> $invoiceIds
+     * Zahlungsreferenzen nennen die Rechnungsnummer, alles Weitere (Auftrag, Benachrichtigung)
+     * hängt aber an invoice.id.
+     *
+     * @param array<int, array<string, string>> $invoices rows with id and invoice_number
      */
-    private static function markInvoicesPaid(array $invoiceIds, string $day, string $dayGerman, bool $needsVerification = false): void
+    private static function markInvoicesPaid(array $invoices, string $day, string $dayGerman, bool $needsVerification = false): void
     {
         $suffix = $needsVerification ? " Bitte überprüfen und ggf. korrigieren." : "";
 
-        foreach ($invoiceIds as $id) {
-            Protocol::write("Invoice", "Set invoice $id as payed on $day." . ($needsVerification ? " Please verify." : ""));
-            NotificationManager::addNotification(null, NotificationType::ORDER_PAYED, "Rechnung $id wurde am $dayGerman bezahlt.$suffix", $id);
+        foreach ($invoices as $invoice) {
+            $id = (int) $invoice["id"];
+            $number = (int) $invoice["invoice_number"];
+
+            Protocol::write("Invoice", "Set invoice $number as payed on $day." . ($needsVerification ? " Please verify." : ""));
+            NotificationManager::addNotification(null, NotificationType::ORDER_PAYED, "Rechnung $number wurde am $dayGerman bezahlt.$suffix", $id);
 
             Invoice::setInvoicePaid($id, $day, "ueberweisung");
         }
     }
 
-    private static function exactMatch(int $id, float $amount): bool
+    /**
+     * @return array<string, string>|null the single open invoice with this number and amount
+     */
+    private static function exactMatch(int $number, float $amount): ?array
     {
-        if ($id <= 0) {
-            return false;
+        if ($number <= 0) {
+            return null;
         }
 
-        $query = "SELECT id
+        $query = "SELECT invoice.id, invoice.invoice_number
             FROM invoice, auftrag
             WHERE auftrag.Auftragsnummer = invoice.order_id
                 AND invoice.`status` = 'finalized'
@@ -195,15 +200,11 @@ class InvoiceHelper
                 AND invoice_number = :id
                 AND ABS((invoice.amount - " . CreditNote::SQL_CREDITED_NET . ") - :amount) < " . self::AMOUNT_TOLERANCE . "";
         $data = DBAccess::selectQuery($query, [
-            "id" => $id,
+            "id" => $number,
             "amount" => $amount
         ]);
 
-        if (empty($data) || count($data) > 1) {
-            return false;
-        }
-
-        return true;
+        return count($data) === 1 ? $data[0] : null;
     }
 
     /**
@@ -238,32 +239,6 @@ class InvoiceHelper
                 AND (invoice.invoice_number IN ($inNumbers) OR auftrag.Auftragsnummer IN ($inOrders))";
 
         return DBAccess::selectQuery($query, $params);
-    }
-
-    private static function matchId(int $id, float $amount): bool
-    {
-        $query = "SELECT id, amount, invoice_number, auftrag.Auftragsnummer as order_id
-            FROM invoice, auftrag
-            WHERE auftrag.Auftragsnummer = invoice.order_id
-                AND invoice.`status` = 'finalized'
-                AND auftrag.Bezahlt = 0;";
-        $data = DBAccess::selectQuery($query);
-
-        if (empty($data)) {
-            return false;
-        }
-
-        foreach ($data as $invoice) {
-            $invoiceId = $invoice["invoice_number"];
-            //$invoiceAmouont = $invoice["amount"];
-            $invoiceOrderId = $invoice["order_id"];
-
-            if ($invoiceId == $id || $invoiceOrderId == $id) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     public static function sendInvoiceMail(Invoice $invoice, InvoicePDF $invoicePDF, int $invoiceNumber): void

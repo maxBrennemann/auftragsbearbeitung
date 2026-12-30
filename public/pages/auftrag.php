@@ -2,6 +2,7 @@
 
 use Src\Classes\Controller\TemplateController;
 use Src\Classes\Link;
+use Src\Classes\Project\Angebot;
 use Src\Classes\Project\Auftrag;
 use Src\Classes\Project\ClientSettings;
 use Src\Classes\Project\Fahrzeug;
@@ -54,6 +55,7 @@ try {
 	    $auftragsTypen = Auftrag::getAllOrderTypes();
 
 	    $mitarbeiter = DBAccess::selectQuery("SELECT prename, lastname, id FROM user");
+	    $acceptedOffer = Angebot::getAcceptedForOrder($orderId);
 
 	    ?>
 
@@ -104,6 +106,20 @@ try {
 						],
 					]); ?>
 				</div>
+
+				<?php if ($acceptedOffer !== null): ?>
+					<p class="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" id="linkedOffer">
+						<span class="text-text-muted"><?= Icon::get("file-text", 14) ?></span>
+						<span>Aus</span>
+						<a class="link-primary" href="<?= Link::getPageLink("angebot") ?>?id=<?= $acceptedOffer["id"] ?>">Angebot <?= $acceptedOffer["offerNumber"] > 0 ? "Nr. " . $acceptedOffer["offerNumber"] : "#" . $acceptedOffer["id"] ?></a>
+						<?php if ($acceptedOffer["variant"] !== ""): ?>
+							<span class="text-text-muted">· Variante <?= htmlspecialchars($acceptedOffer["variant"]) ?></span>
+						<?php endif; ?>
+						<?php if ($acceptedOffer["customerReference"] !== ""): ?>
+							<span class="text-text-muted">· Referenz des Kunden: <?= htmlspecialchars($acceptedOffer["customerReference"]) ?></span>
+						<?php endif; ?>
+					</p>
+				<?php endif; ?>
 
 				<div class="field-grid">
 					<label class="field col-span-full">
@@ -179,7 +195,7 @@ try {
 						$optionsDefault = true;
 						foreach ($contactPersons as $contact):
 						    $selected = $contact["isSelected"] ? "selected" : "";
-						    $optionsDefault = $contact["isSelected"] ? false : true;
+						    $optionsDefault = $optionsDefault && !$contact["isSelected"];
 						    ?>
 							<option value="<?= $contact["id"] ?>" <?= $selected ?>><?= $contact["firstName"] ?> <?= $contact["lastName"] ?></option>
 						<?php endforeach; ?>
