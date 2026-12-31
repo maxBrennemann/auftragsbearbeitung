@@ -3,6 +3,7 @@
 namespace Src\Classes\Project;
 
 use MaxBrennemann\PhpUtilities\DBAccess;
+use MaxBrennemann\PhpUtilities\JSONResponseHandler;
 use MaxBrennemann\PhpUtilities\Tools;
 
 /**
@@ -77,7 +78,7 @@ class Address
             $addressInstance->hausnummer = $data['hausnr'];
             $addressInstance->postleitzahl = (int) $data['plz'];
             $addressInstance->ort = $data['ort'];
-            $addressInstance->zusatz = $data['zusatz'];
+            $addressInstance->zusatz = (string) ($data['zusatz'] ?? "");
             $addressInstance->art = (int) $data['art'];
         }
 
@@ -146,5 +147,43 @@ class Address
     public static function addAddress(): void
     {
         $customerId = Tools::get("id");
+    }
+
+    /**
+     * Bearbeiten einer bestehenden Adresse auf der Kundenseite (die generische Tabellen-API kann kein Update).
+     * Ausgestellte Rechnungen sind als PDF gespeichert und ändern sich dadurch nicht.
+     */
+    public static function updateAddress(): void
+    {
+        $customerId = (int) Tools::get("id");
+        $addressId = (int) Tools::get("addressId");
+
+        if (!self::hasAddress($customerId, $addressId)) {
+            JSONResponseHandler::throwError(404, "Adresse gehört nicht zu diesem Kunden");
+        }
+
+        $text = fn(string $key, int $maxLength): string => mb_substr(trim((string) (Tools::get($key) ?? "")), 0, $maxLength);
+
+        $art = (int) Tools::get("art");
+        if (!in_array($art, [self::DEFAULT_ADDRESS, self::DELIVERY_ADDRESS, self::BRANCH_ADDRESS, self::VARIOUS_ADDRESS], true)) {
+            $art = self::BRANCH_ADDRESS;
+        }
+
+        DBAccess::updateQuery("UPDATE address SET strasse = :strasse, hausnr = :hausnr, plz = :plz, ort = :ort, zusatz = :zusatz, country = :country, art = :art
+            WHERE id = :addressId AND id_customer = :customerId;", [
+            "strasse" => $text("strasse", 64),
+            "hausnr" => $text("hausnr", 16),
+            "plz" => (int) Tools::get("plz"),
+            "ort" => $text("ort", 64),
+            "zusatz" => $text("zusatz", 64),
+            "country" => $text("country", 32),
+            "art" => $art,
+            "addressId" => $addressId,
+            "customerId" => $customerId,
+        ]);
+
+        JSONResponseHandler::sendResponse([
+            "status" => "success",
+        ]);
     }
 }

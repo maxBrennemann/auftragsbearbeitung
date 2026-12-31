@@ -7,6 +7,7 @@ use Src\Classes\Project\Auftrag;
 use Src\Classes\Project\ClientSettings;
 use Src\Classes\Project\Fahrzeug;
 use Src\Classes\Project\Icon;
+use Src\Classes\Project\InvoicedItemsLock;
 use Src\Classes\Project\Kunde;
 use Src\Classes\Project\OrderHistory;
 use MaxBrennemann\PhpUtilities\DBAccess;
@@ -319,6 +320,7 @@ try {
 					<?= TemplateController::getTemplate("invoiceItems", [
 					    "services" => $services,
 					    "itemsType" => "order",
+					    "lockedInvoiceNumber" => InvoicedItemsLock::getFinalizedInvoiceNumber($orderId),
 					]); ?>
 				</div>
 			</section>

@@ -309,6 +309,8 @@ class Zeit extends Posten
         $data["discount"] = (int) Tools::get("discount");
         $data["addToInvoice"] = (int) Tools::get("addToInvoice");
 
+        InvoicedItemsLock::assertCanAdd((int) $data["Auftragsnummer"], $data["addToInvoice"] === 1);
+
         $ids = Posten::insertPosten("zeit", $data);
 
         /* erweiterte Zeiterfassung */
@@ -462,6 +464,8 @@ class Zeit extends Posten
         if (!self::getOrderItem($orderId, $itemId) instanceof Zeit) {
             JSONResponseHandler::throwError(404, "Zeitposten gehört nicht zu diesem Auftrag");
         }
+
+        InvoicedItemsLock::assertItemChangeable($itemId, (int) Tools::get("addToInvoice") === 1);
 
         self::writeUpdate($itemId);
 

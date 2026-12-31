@@ -72,6 +72,9 @@ class TimeTrackingTransfer
      */
     public static function transfer(int $orderId, array $entryIds, array $groups, bool $addToInvoice): array
     {
+        /* ausgestellte Rechnung: nur noch interne Posten; DomainException wird zu 409, bevor etwas geschrieben wird */
+        InvoicedItemsLock::ensureCanAdd($orderId, $addToInvoice);
+
         $entryIds = array_values(array_unique(array_filter($entryIds, fn (int $id) => $id > 0)));
         if (empty($entryIds)) {
             throw new \InvalidArgumentException("Bitte mindestens einen Eintrag auswählen.");

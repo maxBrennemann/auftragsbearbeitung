@@ -243,8 +243,16 @@ class Auftrag
     {
         $id = (int) Tools::get("id");
         $data = Posten::getOrderItems($id, ClientSettings::getFilterOrderPosten(), 0);
+        $items = Posten::formatItemsForTable($data);
 
-        JSONResponseHandler::sendResponse(Posten::formatItemsForTable($data));
+        /* Posten auf einer ausgestellten Rechnung: die Tabelle blendet Bearbeiten/Löschen/Verschieben aus */
+        $lockedIds = InvoicedItemsLock::getLockedItemIds($id);
+        foreach ($items as &$item) {
+            $item["locked"] = in_array((int) $item["id"], $lockedIds, true);
+        }
+        unset($item);
+
+        JSONResponseHandler::sendResponse($items);
     }
 
     public static function getOrderItem(int $id): void {}
@@ -669,6 +677,8 @@ class Auftrag
     public static function deleteOrder(): void
     {
         $id = (int) Tools::get("id");
+        InvoicedItemsLock::assertOrderChangeable($id, "löschen");
+
         $query = "DELETE FROM auftrag WHERE Auftragsnummer = :id;";
         DBAccess::deleteQuery($query, ["id" => $id]);
 
@@ -959,6 +969,9 @@ class Auftrag
     {
         $orderId = (int) Tools::get("id");
         $newCustomerId = (int) Tools::get("newCustomerId");
+
+        /* Empfänger einer ausgestellten Rechnung (und von Mahnungen/Gutschriften dazu) darf sich nicht ändern */
+        InvoicedItemsLock::assertOrderChangeable($orderId, "einem anderen Kunden zuordnen");
 
         $query = "SELECT * FROM kunde WHERE Kundennummer = :customerId;";
         $data = DBAccess::selectQuery($query, [

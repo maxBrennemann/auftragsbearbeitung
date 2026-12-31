@@ -36,7 +36,7 @@ function getTableConfig(): array
                 "Hausnummer",
                 "PLZ",
                 "Ort",
-                "Zusatz",
+                "Adresszusatz",
                 "Land",
                 "Art der Adresse",
             ],

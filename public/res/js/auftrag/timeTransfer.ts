@@ -167,6 +167,14 @@ const preview = (): HTMLElement => {
     addToInvoice.id = "timeTransferAddToInvoice";
     invoiceLabel.append(addToInvoice, "Auf die Rechnung übernehmen");
 
+    /* ausgestellte Rechnung (data-invoice-locked aus invoiceItemsView.php): nur noch interne Posten möglich */
+    if (document.getElementById("auftragsPostenTable")?.dataset.invoiceLocked === "true") {
+        addToInvoice.checked = false;
+        addToInvoice.disabled = true;
+        invoiceLabel.classList.add("opacity-50", "cursor-not-allowed");
+        invoiceLabel.title = "Die Rechnung ist ausgestellt, übernommene Zeiten werden interne Posten.";
+    }
+
     const submit = document.createElement("button");
     submit.type = "button";
     submit.className = "btn-primary";
