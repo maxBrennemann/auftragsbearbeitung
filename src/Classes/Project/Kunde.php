@@ -18,6 +18,7 @@ class Kunde
     private string $hausnummer = "";
     private int $postleitzahl = 0;
     private string $ort = "";
+    private string $zusatz = "";
     private string $email = "";
     private string $invoiceEmail = "";
     private string $telefonFestnetz = "";
@@ -52,6 +53,7 @@ class Kunde
         $this->hausnummer = $data["hausnr"] ?? "";
         $this->postleitzahl = (int) $data["plz"];
         $this->ort = $data["ort"] ?? "";
+        $this->zusatz = $data["zusatz"] ?? "";
         $this->email = $data["Email"] ?? "";
         $this->invoiceEmail = $data["invoice_email"] ?? "";
         $this->telefonFestnetz = $data["TelefonFestnetz"] ?? "";
@@ -160,6 +162,22 @@ class Kunde
             }
         }
         return $this->ort;
+    }
+
+    /**
+     * Adresszusatz (zweite Adresszeile, z. B. "c/o", Abteilung, Hinterhaus) der Hauptadresse bzw. der Adresse $id
+     */
+    public function getZusatz(int $id = 0): string
+    {
+        if ($id != 0) {
+            $this->loadAddresses();
+            if (array_key_exists($id, $this->addresses)) {
+                return $this->addresses[$id]->getZusatz();
+            }
+            return "";
+        }
+
+        return $this->zusatz;
     }
 
     public function getEmail(): string
@@ -289,7 +307,7 @@ class Kunde
             "hausnr" => Tools::get("houseNumber"),
             "plz" => (int) Tools::get("plz"),
             "ort" => Tools::get("city"),
-            "zusatz" => Tools::get("addressAddition"),
+            "zusatz" => trim((string) (Tools::get("addressAddition") ?? "")),
             "country" => Tools::get("country"),
         ]);
 

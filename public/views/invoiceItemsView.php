@@ -7,13 +7,21 @@ use Src\Classes\Project\Settings;
 /** @var array<int, array<string, mixed>> $services */
 /** @var string|null $itemsType "order" oder "offer" */
 /** @var bool|null $readonly Posten nur anzeigen (abgeschlossenes Angebot) */
+/** @var int|null $lockedInvoiceNumber Nummer der ausgestellten Rechnung des Auftrags (0 = keine), siehe InvoicedItemsLock */
 
 $itemsType = $itemsType ?? "order";
 $isOffer = $itemsType === "offer";
 $readonly = $readonly ?? false;
+$lockedInvoiceNumber = $isOffer ? 0 : (int) ($lockedInvoiceNumber ?? 0);
 
 ?>
-<div id="auftragsPostenTable" class="mt-2" data-readonly="<?= $readonly ? "true" : "false" ?>"></div>
+<div id="auftragsPostenTable" class="mt-2" data-readonly="<?= $readonly ? "true" : "false" ?>" data-invoice-locked="<?= $lockedInvoiceNumber > 0 ? "true" : "false" ?>"></div>
+<?php if ($lockedInvoiceNumber > 0): ?>
+    <div class="note note-warn mt-3" id="invoiceLockHint">
+        <p class="note-head"><?= Icon::get("lock", 14) ?>Rechnung Nr. <?= $lockedInvoiceNumber ?> ist ausgestellt</p>
+        <p>Posten auf der Rechnung lassen sich nicht mehr ändern, löschen oder verschieben. Neue Posten gehen nur noch intern (nicht auf die Rechnung). Für Korrekturen eine Gutschrift erstellen oder die Rechnung stornieren.</p>
+    </div>
+<?php endif; ?>
 <?php if ($readonly): ?>
     <p class="mt-3 text-sm text-text-muted">Das Angebot ist abgeschlossen, die Posten lassen sich nicht mehr ändern.</p>
 <?php else: ?>
@@ -124,6 +132,7 @@ $readonly = $readonly ?? false;
                 <?= TemplateController::getTemplate("inputSwitch", [
                     "id" => "addToInvoice",
                     "name" => "Auf die Rechnung übernehmen",
+                    "disabled" => $lockedInvoiceNumber > 0,
                 ]); ?>
             <?php endif; ?>
         </div>

@@ -272,6 +272,11 @@ abstract class Posten
         $discount = $data['discount'] == null ? 0 : $data['discount'];
         $addToInvoice = $data['addToInvoice'] == null ? 0 : $data['addToInvoice'];
 
+        /* letzte Absicherung für alle Wege, die Auftragsposten anlegen; die Endpunkte prüfen vorher selbst mit lesbarer Antwort */
+        if ($offerId === null) {
+            InvoicedItemsLock::ensureCanAdd((int) $auftragsnummer, (int) $addToInvoice === 1);
+        }
+
         if ($offerId !== null) {
             $postennummer = DBAccess::insertQuery("INSERT INTO posten (offer_id, Posten, ohneBerechnung, discount, isInvoice, position)
 					SELECT :offerId, :type, :ohneBerechnung, :discount, :addToInvoice, count(*) + 1
@@ -413,6 +418,10 @@ abstract class Posten
             OfferGroup::assertEditable($offerId);
         }
 
+        if ($orderId > 0) {
+            InvoicedItemsLock::assertItemChangeable($idItem);
+        }
+
         /* none of these tables has a foreign key on posten, so nothing is cleaned up implicitly */
         $params = ["id" => $idItem];
         $queries = [
@@ -521,6 +530,10 @@ abstract class Posten
             $newOrder[] = in_array($id, $ids, true) ? $ids[$next++] : $id;
         }
 
+        if ($parentColumn === "Auftragsnummer") {
+            InvoicedItemsLock::assertPositionsAllowed($parentId, $newOrder);
+        }
+
         foreach ($newOrder as $index => $id) {
             DBAccess::updateQuery("UPDATE posten SET position = :position WHERE Postennummer = :id", [
                 "position" => $index + 1,
@@ -584,6 +597,12 @@ abstract class Posten
      */
     public static function copyOfferItemsToOrder(int $offerId, int $orderId, ?int $groupId = null): void
     {
+        /* Angebote werden nur an neue Aufträge gehängt; einem Auftrag mit ausgestellter Rechnung nichts unterschieben */
+        $invoiceNumber = InvoicedItemsLock::getFinalizedInvoiceNumber($orderId);
+        if ($invoiceNumber > 0) {
+            throw new \DomainException(InvoicedItemsLock::lockedMessage($invoiceNumber, "Angebotsposten lassen sich nicht mehr übernehmen."));
+        }
+
         $params = ["offerId" => $offerId];
         $groupCondition = "";
         if ($groupId !== null) {

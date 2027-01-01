@@ -221,6 +221,8 @@ class Leistung extends Posten
         $data['SpeziefischerPreis'] = (float) Tools::get("pre");
         $data['anzahl'] = (float) Tools::get("anz");
 
+        InvoicedItemsLock::assertCanAdd($orderId, $data['addToInvoice'] === 1);
+
         $ids = Posten::insertPosten("leistung", $data);
 
         $newOrder = new Auftrag($orderId);
@@ -287,6 +289,8 @@ class Leistung extends Posten
         if (!self::getOrderItem($orderId, $itemId) instanceof Leistung) {
             JSONResponseHandler::throwError(404, "Leistungsposten gehört nicht zu diesem Auftrag");
         }
+
+        InvoicedItemsLock::assertItemChangeable($itemId, (int) Tools::get("addToInvoice") === 1);
 
         self::writeUpdate($itemId);
 

@@ -80,41 +80,71 @@ class TransactionPDF extends PDFGenerator
      */
     protected function fillAddress(array $altNames = []): void
     {
+        $lines = $this->getAddressLines($altNames);
+
+        /*
+         * Bis zu fünf Zeilen (Firma, Name, Adresszusatz, Straße, Ort) stehen im gewohnten 8-mm-Raster.
+         * Bei mehr Zeilen (z. B. viele alternative Kopfzeilen) wird das Raster gestaucht, damit die letzte
+         * Zeile wie bisher spätestens bei 81 mm beginnt: der Block bleibt im Sichtfenster und endet vor dem
+         * Infoblock/der Postentabelle (frühester Folgeinhalt ab 108 mm).
+         */
         $lineheight = 10;
-        $this->setXY(20, 49);
-
-        $firma = $this->customer->getFirmenname();
-        $name = $this->customer->getName();
-        $hausnr = $this->customer->getHausnummer($this->addressId);
-        $strasse = $this->customer->getStrasse($this->addressId);
-        $plz = $this->customer->getPostleitzahl($this->addressId);
-        $ort = $this->customer->getOrt($this->addressId);
-
-        if (!count($altNames) == 0) {
-            foreach ($altNames as $name) {
-                $this->Cell(85, $lineheight, $name["text"]);
-                $this->ln(8);
-            }
-        } else {
-            if ($firma != "") {
-                $this->Cell(85, $lineheight, $firma);
-                $this->ln(8);
-            }
-
-            if ($this->customer->getNachname() != "" && $this->customer->getVorname() != "") {
-                $this->Cell(85, $lineheight, $name);
-                $this->ln(8);
-            }
+        $step = 8.0;
+        $fontSize = 12.0;
+        if (count($lines) > 5) {
+            $step = 32 / (count($lines) - 1);
+            $fontSize = max(8.0, min(12.0, $step / 0.3528 / 1.25));
         }
 
-        $this->Cell(85, $lineheight, $strasse . " " . $hausnr);
-        $this->ln(8);
-        $this->Cell(85, $lineheight, $plz . " " . $ort);
+        $this->SetFont("helvetica", "", $fontSize);
+        foreach ($lines as $index => $line) {
+            $this->setXY(20, 49 + $index * $step);
+            /* stretch 1: zu lange Zeilen werden horizontal gestaucht statt in die rechte Spalte zu laufen */
+            $this->Cell(85, $lineheight, $line, 0, 0, 'L', false, '', 1);
+        }
+        $this->SetFont("helvetica", "", 12);
 
         $this->Line(20, 105, 25, 105, [
             "width" => 0.4,
             "color" => [0, 0, 0],
         ]);
+    }
+
+    /**
+     * Zeilen des Empfängerblocks: Namenszeilen (Firma/Name oder die alternativen Kopfzeilen des Kunden),
+     * danach Adresszusatz (nur wenn gesetzt), Straße und Ort.
+     *
+     * @param array<int, array<mixed>> $altNames
+     * @return list<string>
+     */
+    protected function getAddressLines(array $altNames = []): array
+    {
+        $lines = [];
+
+        if (count($altNames) != 0) {
+            foreach ($altNames as $altName) {
+                $lines[] = (string) $altName["text"];
+            }
+        } else {
+            $firma = $this->customer->getFirmenname();
+            if ($firma != "") {
+                $lines[] = $firma;
+            }
+
+            if ($this->customer->getNachname() != "" && $this->customer->getVorname() != "") {
+                $lines[] = $this->customer->getName();
+            }
+        }
+
+        $zusatz = trim($this->customer->getZusatz($this->addressId));
+        if ($zusatz !== "") {
+            $lines[] = $zusatz;
+        }
+
+        $lines[] = $this->customer->getStrasse($this->addressId) . " " . $this->customer->getHausnummer($this->addressId);
+        $lines[] = $this->customer->getPostleitzahl($this->addressId) . " " . $this->customer->getOrt($this->addressId);
+
+        return $lines;
     }
 
     protected function renderItemsTableHeader(int $y, bool $showPrices = true): void

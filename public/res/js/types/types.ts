@@ -33,6 +33,8 @@ export interface TableOptions {
     link?: string;
     /** Summenzeile; format "EUR" formatiert als Währung, ohne format wird die Zahl roh ausgegeben */
     sum?: { key: string; format?: string }[];
+    /** zusätzlich je Zeile ausgeblendete Aktionen (z. B. gesperrte Posten ohne Bearbeiten/Löschen) */
+    rowHideOptions?: (row: TableRow) => string[];
 }
 
 /** Eine Tabellenzeile: Spaltenschlüssel → Zellinhalt (wird als HTML eingesetzt) */

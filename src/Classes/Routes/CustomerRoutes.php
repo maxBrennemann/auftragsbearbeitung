@@ -37,8 +37,10 @@ class CustomerRoutes extends Routes
     /**
      * @uses \Src\Classes\Project\Kunde::setNote()
      * @uses \Src\Classes\Project\Kunde::updateCustomer()
+     * @uses \Src\Classes\Project\Address::updateAddress()
      */
     protected static $putRoutes = [
+        "/customer/{id}/address/{addressId}" => [\Src\Classes\Project\Address::class, "updateAddress"],
         "/customer/{id}/note" => [\Src\Classes\Project\Kunde::class, "setNote"],
         "/customer/{id}" => [\Src\Classes\Project\Kunde::class, "updateCustomer"],
     ];

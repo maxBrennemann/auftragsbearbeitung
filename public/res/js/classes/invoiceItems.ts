@@ -1,6 +1,7 @@
 import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings";
 import { notification } from "js-classes/notifications";
+import { Lock } from "lucide";
 
 import { createPopup, closePopupFor } from "../classes/helpers";
 import { getTemplate, setInpupts, clearInputs } from "../global";
@@ -8,6 +9,7 @@ import type { FunctionMap, TableHeader, TableOptions } from "../types/types";
 
 import { DragSortManager } from "./DragSortManager";
 import { notifyFailure } from "./feedback";
+import { iconHtml } from "./icon";
 import { renderTable, setRowEditState } from "./table";
 import { initFileUploader } from "./upload";
 
@@ -157,7 +159,11 @@ export const getItemsTable = async (
     const readonly = container?.dataset.readonly === "true";
     const tableOptions: TableOptions = readonly
         ? { ...config.tableOptions, hideOptions: [...config.tableOptions.hideOptions, "edit", "delete", "move", "add"] }
-        : config.tableOptions;
+        : {
+            ...config.tableOptions,
+            /* Posten auf einer ausgestellten Rechnung (locked aus Auftrag::getOrderItems): nur noch Dateien anhängen */
+            rowHideOptions: (row) => row.locked === true ? ["edit", "delete", "move"] : [],
+        };
 
     const table = renderTable(
         tableName,
@@ -179,6 +185,7 @@ export const getItemsTable = async (
     });
 
     addExtraData(data, table);
+    markLockedRows(data, table);
     config.table = table;
     config.tableName = tableName;
     markEditedRow();
@@ -208,6 +215,22 @@ const reloadTable = async (): Promise<void> => {
     }
 
     await getItemsTable(config.tableName, itemsConf.orderId, config.type);
+}
+
+/* Schloss-Symbol statt der ausgeblendeten Aktionen, mit Grund als Tooltip */
+const markLockedRows = (data: any[], table: HTMLTableElement): void => {
+    data.filter(entry => entry.locked === true).forEach(entry => {
+        const actionsCell = table.querySelector<HTMLTableRowElement>(`tbody tr[data-id="${entry.id}"]`)?.lastElementChild;
+        if (!actionsCell) {
+            return;
+        }
+
+        const lock = document.createElement("span");
+        lock.className = "inline-flex align-middle text-text-muted mr-1";
+        lock.title = "Steht auf der ausgestellten Rechnung, nicht mehr änderbar";
+        lock.innerHTML = iconHtml(Lock, { title: lock.title });
+        actionsCell.prepend(lock);
+    });
 }
 
 const addExtraData = (data: any[], table: HTMLTableElement): void => {
@@ -353,6 +376,8 @@ const deleteItem = (e: CustomEvent): void => {
         ajax.delete(`/api/v1/order-items/${data.type}/${data.id}`).then((r: any) => {
             if (!r.success || r.data?.status !== "success") {
                 notifyFailure(r, "Der Posten konnte nicht gelöscht werden.");
+                /* z. B. inzwischen gesperrt (Rechnung ausgestellt): aktuellen Stand mit Schloss anzeigen */
+                reloadTable();
                 return;
             }
 

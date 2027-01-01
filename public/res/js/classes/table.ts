@@ -318,11 +318,16 @@ const fillRow = (data: TableRow, table: HTMLTableElement, row: HTMLTableRowEleme
 
     const actionsCell = document.createElement("td");
 
-    addEditBtn(data, table, row, actionsCell, options);
-    addActionBtn("delete", "rowDelete", getDeleteBtn(), "Löschen", "ml-1 text-danger", data, table, row, actionsCell, options);
-    addActionBtn("check", "rowCheck", getCheckBtn(), "Erledigt", "ml-1 text-ok", data, table, row, actionsCell, options);
-    addActionBtn("move", "rowMove", getMoveBtn(), "Bewegen", "ml-1 drag-handle cursor-grab", data, table, row, actionsCell, options);
-    addActionBtn("add", "rowUpload", getAddBtn(), "Hinzufügen", "ml-1", data, table, row, actionsCell, options);
+    const rowHidden = options.rowHideOptions?.(data) ?? [];
+    const rowOptions: Options = rowHidden.length > 0
+        ? { ...options, hideOptions: [...(options.hideOptions ?? []), ...rowHidden] }
+        : options;
+
+    addEditBtn(data, table, row, actionsCell, rowOptions);
+    addActionBtn("delete", "rowDelete", getDeleteBtn(), "Löschen", "ml-1 text-danger", data, table, row, actionsCell, rowOptions);
+    addActionBtn("check", "rowCheck", getCheckBtn(), "Erledigt", "ml-1 text-ok", data, table, row, actionsCell, rowOptions);
+    addActionBtn("move", "rowMove", getMoveBtn(), "Bewegen", "ml-1 drag-handle cursor-grab", data, table, row, actionsCell, rowOptions);
+    addActionBtn("add", "rowUpload", getAddBtn(), "Hinzufügen", "ml-1", data, table, row, actionsCell, rowOptions);
 
     if (!options.hideOptions?.includes("all")) {
         row.appendChild(actionsCell);

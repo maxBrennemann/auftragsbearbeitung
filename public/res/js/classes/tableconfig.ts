@@ -31,7 +31,7 @@ export const tableConfig = {
             },
             {
                 "key": "zusatz",
-                "label": "Zusatz"
+                "label": "Adresszusatz"
             },
             {
                 "key": "country",

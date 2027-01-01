@@ -4,7 +4,8 @@ import { ajax } from "js-classes/ajax";
 import { addBindings } from "js-classes/bindings"
 import { notification } from "js-classes/notifications";
 
-import { addRow, createHeader, createTable, fetchAndRenderTable, renderTable } from "../classes/table";
+import { notifyFailure } from "../classes/feedback";
+import { addRow, createHeader, createTable, fetchAndRenderTable, renderTable, setRowEditState } from "../classes/table";
 import { tableConfig } from "../classes/tableconfig";
 
 const customerData = {
@@ -203,6 +204,47 @@ const addressTable = async () => {
     };
     const table = await fetchAndRenderTable("addressTable", "address", options);
     table.addEventListener("rowInsert", () => addAddress(table, options));
+    table.addEventListener("rowEdit", e => editAddress(e.detail, options));
+}
+
+/*
+ * Bestehende Adresse inline bearbeiten: erster Klick auf den Stift macht die Zellen editierbar,
+ * der zweite Klick (Speichern) schickt die Werte an den Server.
+ */
+const editAddress = async (detail, options) => {
+    const row = detail.row as HTMLTableRowElement;
+    const keys = tableConfig["address"].columns
+        .map(column => column.key)
+        .filter(key => !options.hide.includes(key));
+    const cells = Array.from(row.children).slice(0, keys.length) as HTMLTableCellElement[];
+
+    if (row.dataset.editing !== "true") {
+        row.dataset.editing = "true";
+        cells.forEach(cell => {
+            cell.contentEditable = "true";
+            cell.classList.add("outline", "outline-1", "outline-line");
+        });
+        cells[0]?.focus();
+        return;
+    }
+
+    const data = {};
+    keys.forEach((key, index) => data[key] = cells[index].textContent.trim());
+
+    const response = await ajax.put(`/api/v1/customer/${customerData.id}/address/${detail.id}`, data);
+    if (!response.success || response.data?.status !== "success") {
+        notifyFailure(response, "Die Adresse konnte nicht gespeichert werden.");
+        /* der Klick hat den Button schon auf „Bearbeiten“ zurückgesetzt, bearbeitet wird aber weiter */
+        setRowEditState(row, true);
+        return;
+    }
+
+    row.dataset.editing = "false";
+    cells.forEach(cell => {
+        cell.contentEditable = "false";
+        cell.classList.remove("outline", "outline-1", "outline-line");
+    });
+    notification("", "success");
 }
 
 const addAddress = async (table, options) => {
